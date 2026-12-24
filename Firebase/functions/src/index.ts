@@ -819,6 +819,52 @@ export const rejectRewardClaim = functions.https.onCall(async (data, context) =>
 
 // MARK: - Task Approval & Points
 
+/** Parent-only manual balance adjustment, recorded atomically in the ledger. */
+export const adjustChildPoints = functions.https.onCall(async (data, context) => {
+  if (!context.auth) {
+    throw new functions.https.HttpsError("unauthenticated", "Must be logged in");
+  }
+  const { familyId, childId } = data || {};
+  const reason = String(data?.reason || "Manual adjustment").trim();
+  const amount = Number(data?.amount);
+  const target = data?.targetBalance == null ? null : Number(data.targetBalance);
+  if (!familyId || !childId || (target == null && (!Number.isSafeInteger(amount) || amount === 0)) ||
+      (target != null && (!Number.isSafeInteger(target) || target < 0))) {
+    throw new functions.https.HttpsError("invalid-argument", "Invalid point adjustment");
+  }
+  const parent = await db.collection("parents").doc(context.auth.uid).get();
+  if (!parent.exists || parent.data()?.familyId !== familyId) {
+    throw new functions.https.HttpsError("permission-denied", "Not authorized for this family");
+  }
+  const childRef = db.collection("children").doc(String(childId));
+  const txRef = db.collection("pointTransactions").doc();
+  const result = await db.runTransaction(async (tx) => {
+    const child = await tx.get(childRef);
+    if (!child.exists || child.data()?.familyId !== familyId) {
+      throw new functions.https.HttpsError("not-found", "Child not found");
+    }
+    const current = Number(child.data()?.activePoints ?? 0);
+    const delta = target == null ? amount : target - current;
+    if (!Number.isSafeInteger(delta) || delta === 0) return { activePoints: current, changed: false };
+    const newBalance = current + delta;
+    if (newBalance < 0) throw new functions.https.HttpsError("failed-precondition", "Balance cannot be negative");
+    tx.update(childRef, {
+      activePoints: newBalance,
+      ...(delta > 0 ? { totalPointsEarned: admin.firestore.FieldValue.increment(delta) } : {}),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    tx.set(txRef, {
+      familyId, childId: String(childId), amount: delta, type: "MANUAL_ADJUSTMENT",
+      relatedId: null, description: reason || "Manual adjustment",
+      createdAt: admin.firestore.FieldValue.serverTimestamp(), createdBy: context.auth!.uid,
+      isReversed: false,
+    });
+    return { activePoints: newBalance, changed: true, transactionId: txRef.id };
+  });
+  if (result.changed) await touchFamily(familyId);
+  return result;
+});
+
 /**
  * Approve a task completion and award points
  * This is a trusted operation - can only be called by parent
@@ -1178,6 +1224,18 @@ const pushFamilySnapshotHandler = async (data: any, context: functions.https.Cal
             const { status: _drop, ...rest } = item;
             payload = { ...rest, familyId, status: prev };
           }
+        }
+
+        // Point balances are server-owned. A full iOS snapshot can be stale
+        // after reinstall/offline use, so never let it overwrite the balance
+        // maintained by callable transactions. Keep existing values on merge.
+        if (collectionKey === "children" && existing.exists) {
+          const existingData = existing.data() || {};
+          payload = {
+            ...payload,
+            activePoints: existingData.activePoints ?? 0,
+            totalPointsEarned: existingData.totalPointsEarned ?? 0,
+          };
         }
 
         batch.set(refs[index], toFirestoreValue(payload), { merge: true });

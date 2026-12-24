@@ -574,7 +574,10 @@ final class AppState {
                 task: task(id: completion.taskId),
                 message: message
             )
-            await refreshFamilyFromCloud()
+            // The callable has committed before returning. Refresh in the
+            // background so approvals stay responsive; the family listener
+            // and queued-refresh guard reconcile rapid consecutive actions.
+            Task { await refreshFamilyFromCloud() }
             return
         }
         try store.approveCompletion(completion.id, message: message)
@@ -588,7 +591,7 @@ final class AppState {
                 completionId: completion.id,
                 reason: reason
             )
-            await refreshFamilyFromCloud()
+            Task { await refreshFamilyFromCloud() }
             return
         }
         try store.rejectCompletion(completion.id, reason: reason)

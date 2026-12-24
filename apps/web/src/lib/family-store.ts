@@ -39,6 +39,9 @@ import { computeOccurrenceKey, deviceTimeZone, taskRecurrenceType } from "./occu
 import { errorMessage } from "./errors";
 import { isWishlistEnabled } from "./wishlist";
 
+// Ignore stale full-family reads when several server updates arrive together.
+let parentLoadGeneration = 0;
+
 /** Normalize Firestore timestamp-like values to ISO strings. */
 function toIso(value: unknown): string | null {
   if (value == null) return null;
@@ -735,9 +738,6 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
     const txId = crypto.randomUUID();
 
     // Optimistic: flip status + points immediately so rapid approvals stay snappy.
-    const prevCompletions = completions;
-    const prevChildren = children;
-    const prevTransactions = transactions;
     set({
       completions: completions.map((c) =>
         c.id === input.completionId
@@ -778,11 +778,10 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
         taskName: input.taskName || task?.name || "",
       });
     } catch (e) {
-      set({
-        completions: prevCompletions,
-        children: prevChildren,
-        transactions: prevTransactions,
-      });
+      // The callable may have committed even if its response was interrupted.
+      // Reconcile from Firestore instead of restoring a stale whole-family
+      // snapshot that can undo another approval completed at the same time.
+      await get().loadFamilyForParent(parentUid);
       throw new Error(errorMessage(e, "Couldn’t approve mission"));
     }
   },
@@ -794,7 +793,6 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
     const completion = completions.find((c) => c.id === input.completionId);
     if (!completion) throw new Error("Couldn’t find that mission.");
     const now = new Date().toISOString();
-    const previous = completions;
     set({
       completions: completions.map((c) =>
         c.id === input.completionId
@@ -815,7 +813,7 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
         reason: input.reason || "",
       });
     } catch (e) {
-      set({ completions: previous });
+      await get().loadFamilyForParent(parentUid);
       throw new Error(errorMessage(e, "Couldn’t decline mission"));
     }
   },
@@ -905,7 +903,8 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
     }
   },
 
-  reset: () =>
+  reset: () => {
+    parentLoadGeneration += 1;
     set({
       syncState: "connecting",
       loading: false,
@@ -925,7 +924,8 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
       entitlements: emptyEntitlements,
       serverPremium: null,
       kidsMode: false,
-    }),
+    });
+  },
 
   submitTaskCompletion: async (input) => {
     const { family, kidsAccessToken, parentUid, completions, children, tasks } = get();
@@ -1057,6 +1057,7 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
   },
 
   loadFamilyForParent: async (uid) => {
+    const generation = ++parentLoadGeneration;
     if (!isFirebaseConfigured) {
       set({ error: "Firebase is not configured (check .env.local).", syncState: "error" });
       return;
@@ -1069,6 +1070,7 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
     try {
       const db = firestore();
       const parentSnap = await getDoc(doc(db, "parents", uid));
+      if (generation !== parentLoadGeneration) return;
       if (!parentSnap.exists()) {
         set({ loading: false, family: null, error: "No family for this account.", syncState: "error" });
         return;
@@ -1076,6 +1078,7 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
       const parentEmail = (parentSnap.data()?.email as string) ?? null;
       const familyId = parentSnap.data()?.familyId as string;
       const familySnap = await getDoc(doc(db, "families", familyId));
+      if (generation !== parentLoadGeneration) return;
       if (!familySnap.exists()) {
         set({ loading: false, family: null, error: "Family not found.", syncState: "error" });
         return;
@@ -1129,6 +1132,8 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
           loadSafe<WishlistItem>("wishlistItems", mapWishlistDoc),
         ]);
 
+      if (generation !== parentLoadGeneration) return;
+
       const wishlistItems = wishlistLoad.rows;
 
       set({
@@ -1156,6 +1161,7 @@ export const useFamilyStore = create<FamilyState>((set, get) => ({
         );
       }
     } catch (e) {
+      if (generation !== parentLoadGeneration) return;
       set({
         loading: false,
         error: errorMessage(e, "Failed to load family"),

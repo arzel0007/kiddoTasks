@@ -124,12 +124,7 @@ struct KidPointsEditor: View {
             ) { (_: ResetConfirmToken) in
                 [
                     .destructive("Reset") {
-                        do {
-                            try appState.store.resetPoints(for: child.id)
-                            appState.toastSuccess("Points reset to zero")
-                        } catch {
-                            appState.toastError(error.localizedDescription)
-                        }
+                        Task { await adjust(amount: nil, target: 0, success: "Points reset to zero") }
                         dismiss()
                     },
                     .cancel()
@@ -148,29 +143,37 @@ struct KidPointsEditor: View {
     }
 
     private func apply() {
-        do {
-            switch mode {
-            case .add:
-                try appState.store.adjustPoints(
-                    for: child.id,
-                    amount: amount,
-                    reason: reason.isEmpty ? "Bonus points" : reason
-                )
-                appState.toastSuccess("Added \(amount) ★ to \(child.name)")
-            case .deduct:
-                try appState.store.adjustPoints(
-                    for: child.id,
-                    amount: -amount,
-                    reason: reason.isEmpty ? "Deduction" : reason
-                )
-                appState.toastSuccess("Removed \(amount) ★ from \(child.name)")
-            case .set:
-                if let value = Int(setToValue) {
-                    try appState.store.setPoints(for: child.id, to: value, reason: reason)
-                    appState.toastSuccess("\(child.name) balance set to \(value)")
-                }
+        switch mode {
+        case .add:
+            Task { await adjust(amount: amount, target: nil, success: "Added \(amount) ★ to \(child.name)") }
+        case .deduct:
+            Task { await adjust(amount: -amount, target: nil, success: "Removed \(amount) ★ from \(child.name)") }
+        case .set:
+            guard let value = Int(setToValue) else { return }
+            Task { await adjust(amount: nil, target: value, success: "\(child.name) balance set to \(value)") }
+        }
+        dismiss()
+    }
+
+    private func adjust(amount: Int?, target: Int?, success: String) async {
+        guard let familyId = appState.store.family?.id else { return }
+        if !appState.cloudSync.isAvailable {
+            do {
+                if let target { try appState.store.setPoints(for: child.id, to: target, reason: reason) }
+                else if let amount { try appState.store.adjustPoints(for: child.id, amount: amount, reason: reason) }
+                appState.toastSuccess(success)
+            } catch {
+                appState.toastError(error.localizedDescription)
+                appState.presentError(error)
             }
-            dismiss()
+            return
+        }
+        do {
+            try await appState.cloudSync.adjustChildPoints(
+                familyId: familyId, childId: child.id, amount: amount,
+                targetBalance: target, reason: reason.isEmpty ? success : reason
+            )
+            appState.toastSuccess(success)
         } catch {
             appState.toastError(error.localizedDescription)
             appState.presentError(error)

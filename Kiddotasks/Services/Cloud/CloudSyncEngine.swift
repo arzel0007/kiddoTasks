@@ -32,9 +32,10 @@ enum CloudSyncStatus: Equatable {
 ///
 /// Invariants that prevent data loss:
 /// 1. Local unpushed work is never overwritten by a cloud pull.
-/// 2. Push failures are visible and retried (never silently dropped).
-/// 3. Local deletes are tombstoned, pushed to the server, then acknowledged.
-/// 4. A co-parent can join via family code with their own email/password.
+/// 2. Point balances are server-authoritative during full snapshot pushes.
+/// 3. Push failures are visible and retried (never silently dropped).
+/// 4. Local deletes are tombstoned, pushed to the server, then acknowledged.
+/// 5. A co-parent can join via family code with their own email/password.
 @MainActor
 @Observable
 final class CloudSyncEngine {
@@ -46,6 +47,7 @@ final class CloudSyncEngine {
     private var pendingPush: Task<Void, Never>?
     private var retryTask: Task<Void, Never>?
     private var isRefreshing = false
+    private var refreshQueuedWhileBusy = false
     private var isRefreshingKids = false
     private var isPushing = false
     /// Set when a push is requested while one is already in flight. Without this,
@@ -724,6 +726,25 @@ final class CloudSyncEngine {
         #endif
     }
 
+    func adjustChildPoints(
+        familyId: String,
+        childId: String,
+        amount: Int?,
+        targetBalance: Int?,
+        reason: String
+    ) async throws {
+        #if canImport(FirebaseFunctions)
+        guard isAvailable else { throw FirebaseError.authNotAvailable }
+        var payload: [String: Any] = ["familyId": familyId, "childId": childId, "reason": reason]
+        if let amount { payload["amount"] = amount }
+        if let targetBalance { payload["targetBalance"] = targetBalance }
+        _ = try await Functions.functions().httpsCallable("adjustChildPoints").call(payload)
+        await invalidateFingerprintAndRefresh()
+        #else
+        throw FirebaseError.authNotAvailable
+        #endif
+    }
+
     func rejectTaskCompletion(familyId: String, completionId: String, reason: String) async throws {
         #if canImport(FirebaseFunctions)
         guard isAvailable else { throw FirebaseError.authNotAvailable }
@@ -928,8 +949,11 @@ final class CloudSyncEngine {
     func refreshFromCloud(showStatus: Bool = false) async {
         #if canImport(FirebaseAuth) && canImport(FirebaseFirestore) && canImport(FirebaseFunctions)
         guard isAvailable,
-              let user = Auth.auth().currentUser,
-              !isRefreshing else { return }
+              let user = Auth.auth().currentUser else { return }
+        if isRefreshing {
+            refreshQueuedWhileBusy = true
+            return
+        }
         // Never pull over unpushed local work.
         guard !hasUnsyncedLocalChanges else {
             scheduleRetryPush()
@@ -937,7 +961,15 @@ final class CloudSyncEngine {
             return
         }
         isRefreshing = true
-        defer { isRefreshing = false }
+        defer {
+            isRefreshing = false
+            if refreshQueuedWhileBusy {
+                refreshQueuedWhileBusy = false
+                Task { @MainActor [weak self] in
+                    await self?.refreshFromCloud()
+                }
+            }
+        }
         if showStatus { status = .syncing }
         do {
             let email = user.email ?? store.parent?.email ?? ""
