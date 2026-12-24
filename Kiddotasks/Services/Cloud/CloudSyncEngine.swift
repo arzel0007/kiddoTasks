@@ -1240,7 +1240,9 @@ final class CloudSyncEngine {
         async let achievements = fetch(Achievement.self, collection: FirestoreCollections.achievements, familyId: familyId)
         async let wishlistItems = fetch(WishlistItem.self, collection: FirestoreCollections.wishlistItems, familyId: familyId)
 
-        let parentDoc = try? await db.collection(FirestoreCollections.parents).document(uid).getDocument()
+        let parentDoc = try? await db.collection(FirestoreCollections.parents)
+            .document(uid)
+            .getDocument(source: .server)
         let parentData = parentDoc?.data() ?? [:]
         let parent = Parent(
             id: uid,
@@ -1275,7 +1277,7 @@ final class CloudSyncEngine {
         let doc = try await Firestore.firestore()
             .collection(FirestoreCollections.parents)
             .document(uid)
-            .getDocument()
+            .getDocument(source: .server)
         return doc.data()?["familyId"] as? String
         #else
         return nil
@@ -1287,7 +1289,7 @@ final class CloudSyncEngine {
         let doc = try await Firestore.firestore()
             .collection(FirestoreCollections.families)
             .document(id)
-            .getDocument()
+            .getDocument(source: .server)
         guard doc.exists, var data = doc.data() else { return nil }
         data["id"] = doc.documentID
         return try decodeJSON(Family.self, from: data)
@@ -1305,7 +1307,7 @@ final class CloudSyncEngine {
         let snapshot = try await Firestore.firestore()
             .collection(collection)
             .whereField("familyId", isEqualTo: familyId)
-            .getDocuments()
+            .getDocuments(source: .server)
         // Skip undecodable docs instead of failing the entire pull.
         return snapshot.documents.compactMap { doc in
             var data = doc.data()
