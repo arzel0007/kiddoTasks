@@ -367,38 +367,50 @@ struct MissionsView: View {
                         }
                         .refreshable { await appState.refreshFamilyFromCloud(showStatus: true) }
                     } else {
-                        List {
-                            ForEach(Array(missions.enumerated()), id: \.element.id) { index, task in
-                                // Status for THIS occurrence only — never history — plus
-                                // the server's verdict on whether a new submit is allowed.
-                                let completion = appState.store.latestOccurrenceCompletion(taskId: task.id, childId: child.id)
-                                let blocked = appState.store.blockingCompletion(taskId: task.id, childId: child.id)
-                                let approvedCount = appState.store.occurrenceCompletionHistory(taskId: task.id, childId: child.id).filter { $0.status == .approved }.count
-                                Button {
-                                    selectedTask = task
-                                } label: {
-                                    MissionCard(task: task, completion: completion, approvedCount: approvedCount, isAvailableAgain: approvedCount > 0 && blocked == nil)
-                                        .padding(.vertical, 1)
+                        ScrollViewReader { proxy in
+                            List {
+                                let choices = missions.filter {
+                                    appState.store.blockingCompletion(taskId: $0.id, childId: child.id) == nil
                                 }
-                                .buttonStyle(CardPressStyle())
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
-                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                    if blocked == nil {
-                                        Button {
-                                            quickSubmit(task: task, child: child)
-                                        } label: {
-                                            Label("Done", systemImage: "checkmark.circle.fill")
+                                if !choices.isEmpty {
+                                    MissionDraw(choices: choices) { proxy.scrollTo($0, anchor: .center) }
+                                        .id(child.id)
+                                        .listRowBackground(Color.clear)
+                                        .listRowSeparator(.hidden)
+                                }
+                                ForEach(Array(missions.enumerated()), id: \.element.id) { index, task in
+                                    // Status for THIS occurrence only — never history — plus
+                                    // the server's verdict on whether a new submit is allowed.
+                                    let completion = appState.store.latestOccurrenceCompletion(taskId: task.id, childId: child.id)
+                                    let blocked = appState.store.blockingCompletion(taskId: task.id, childId: child.id)
+                                    let approvedCount = appState.store.occurrenceCompletionHistory(taskId: task.id, childId: child.id).filter { $0.status == .approved }.count
+                                    Button {
+                                        selectedTask = task
+                                    } label: {
+                                        MissionCard(task: task, completion: completion, approvedCount: approvedCount, isAvailableAgain: approvedCount > 0 && blocked == nil)
+                                            .padding(.vertical, 1)
+                                    }
+                                    .buttonStyle(CardPressStyle())
+                                    .id(task.id)
+                                    .listRowBackground(Color.clear)
+                                    .listRowSeparator(.hidden)
+                                    .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+                                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                        if blocked == nil {
+                                            Button {
+                                                quickSubmit(task: task, child: child)
+                                            } label: {
+                                                Label("Done", systemImage: "checkmark.circle.fill")
+                                            }
+                                            .tint(KiddoTasksDesignTokens.Colors.success)
                                         }
-                                        .tint(KiddoTasksDesignTokens.Colors.success)
                                     }
                                 }
                             }
+                            .listStyle(.plain)
+                            .scrollContentBackground(.hidden)
+                            .refreshable { await appState.refreshFamilyFromCloud(showStatus: true) }
                         }
-                        .listStyle(.plain)
-                        .scrollContentBackground(.hidden)
-                        .refreshable { await appState.refreshFamilyFromCloud(showStatus: true) }
                     }
                 }
             }
@@ -825,26 +837,9 @@ struct RewardShopView: View {
                         .refreshable { await appState.refreshFamilyFromCloud(showStatus: true) }
                     } else {
                         ScrollView {
-                            let next = shop.filter { $0.pointCost > child.activePoints }
-                                .min { $0.pointCost < $1.pointCost }
-                            VStack(alignment: .leading, spacing: KiddoTasksDesignTokens.Spacing.small) {
-                                Label("\(child.activePoints) stars", systemImage: "star.fill")
-                                    .font(.title2.bold())
-                                if let next {
-                                    Text("\(next.pointCost - child.activePoints) more stars for \(next.name)")
-                                        .font(.headline)
-                                    ProgressView(value: Double(max(0, child.activePoints)), total: Double(max(1, next.pointCost)))
-                                        .tint(KiddoTasksDesignTokens.Colors.primary)
-                                        .accessibilityLabel("Stars toward \(next.name)")
-                                } else {
-                                    Text("You have enough stars for any one reward!")
-                                }
-                            }
-                            .foregroundStyle(KiddoTasksDesignTokens.Colors.text)
-                            .padding()
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(KiddoTasksDesignTokens.Colors.rewardLight, in: RoundedRectangle(cornerRadius: 18))
-                            .padding([.horizontal, .top])
+                            StarGoalCard(child: child, shop: shop)
+                                .id(child.id)
+                                .padding([.horizontal, .top])
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                                 ForEach(Array(shop.enumerated()), id: \.element.id) { index, reward in
                                     Button {
@@ -973,5 +968,109 @@ struct AchievementsView: View {
             }
             .toolbar(.hidden, for: .navigationBar)
         }
+    }
+}
+
+
+private struct MissionDraw: View {
+    let choices: [KiddoTask]
+    let show: (String) -> Void
+    @State private var pick: String?
+
+    var body: some View {
+        let task = choices.first { $0.id == pick }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: task?.icon ?? "die.face.5.fill")
+                    .font(.largeTitle)
+                    .foregroundStyle(KiddoTasksDesignTokens.Colors.primaryDeep)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading) {
+                    Text(task.map { "Your pick · ★ \($0.pointValue)" } ?? "Mission mix")
+                        .font(.subheadline.bold())
+                    Text(task?.name ?? "What should I do first?")
+                        .font(.title3.bold())
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.updatesFrequently)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack { actions(task) }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading) { actions(task) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .foregroundStyle(KiddoTasksDesignTokens.Colors.text)
+        .background(KiddoTasksDesignTokens.Colors.rewardLight, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    @ViewBuilder
+    private func actions(_ task: KiddoTask?) -> some View {
+        if let task {
+            Button { show(task.id) } label: {
+                Text("Show mission").font(.headline).padding(.horizontal, 12).frame(minHeight: 48)
+                    .background(KiddoTasksDesignTokens.Colors.surface, in: Capsule())
+            }
+            .buttonStyle(CardPressStyle())
+        }
+        if task == nil || choices.count > 1 {
+            Button {
+                pick = choices.filter { $0.id != pick }.randomElement()?.id
+                Haptic.light()
+            } label: {
+                Text(task == nil ? "Pick for me" : "Pick another")
+                    .font(.headline).padding(.horizontal, 12).frame(minHeight: 48)
+                    .foregroundStyle(.white)
+                    .background(KiddoTasksDesignTokens.Colors.primaryDeep, in: Capsule())
+            }
+            .buttonStyle(CardPressStyle())
+        }
+    }
+}
+
+private struct StarGoalCard: View {
+    let child: Child
+    let shop: [Reward]
+    @AppStorage private var choice: String
+
+    init(child: Child, shop: [Reward]) {
+        self.child = child
+        self.shop = shop
+        _choice = AppStorage(wrappedValue: "", "kiddo.starGoal.\(child.familyId).\(child.id)")
+    }
+
+    var body: some View {
+        let chosen = shop.first { $0.id == choice }
+        let goal = chosen ?? shop.filter { $0.pointCost > child.activePoints }.min { $0.pointCost < $1.pointCost }
+        VStack(alignment: .leading, spacing: KiddoTasksDesignTokens.Spacing.small) {
+            Label("\(child.activePoints) stars", systemImage: "star.fill").font(.title2.bold())
+            Text("My star goal").font(.headline)
+            Picker("My star goal", selection: Binding(get: { chosen?.id ?? "" }, set: { choice = $0 })) {
+                Text("Closest reward").tag("")
+                ForEach(shop) { item in
+                    Text("\(item.name) · ★ \(item.pointCost)").tag(item.id)
+                }
+            }
+            .pickerStyle(.menu)
+            .tint(KiddoTasksDesignTokens.Colors.primaryDeep)
+            .frame(minHeight: 48)
+            .background(KiddoTasksDesignTokens.Colors.surface, in: RoundedRectangle(cornerRadius: 14))
+            if let goal {
+                let left = goal.pointCost - child.activePoints
+                ProgressView(value: left <= 0 ? 1.0 : Double(max(0, child.activePoints)) / Double(max(1, goal.pointCost)))
+                    .tint(KiddoTasksDesignTokens.Colors.primary)
+                    .accessibilityLabel("Stars toward \(goal.name)")
+                Text(left <= 0 ? "Goal reached! You can ask for \(goal.name)." :
+                    "\(left) more \(left == 1 ? "star" : "stars") for \(goal.name)")
+                    .font(.headline)
+            } else {
+                Text("You have enough stars for any one reward!")
+            }
+        }
+        .foregroundStyle(KiddoTasksDesignTokens.Colors.text)
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(KiddoTasksDesignTokens.Colors.rewardLight, in: RoundedRectangle(cornerRadius: 18))
     }
 }

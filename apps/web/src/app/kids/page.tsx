@@ -192,6 +192,15 @@ export default function KidsPage() {
     );
   }, [tasks, selected]);
 
+  const missionRows = selected ? missions.map(task => {
+    const query = {
+      task, completions, childId: selected.id, now: new Date(),
+      timeZone: deviceTimeZone(),
+      familyDefault: family?.settings?.requireApprovalByDefault !== false,
+    };
+    return { task, query, blocked: findBlockingCompletion(query) };
+  }) : [];
+
   async function unlockWithPin(e: React.FormEvent) {
     e.preventDefault();
     if (!isFirebaseConfigured) {
@@ -582,6 +591,7 @@ export default function KidsPage() {
                 <button type="button" className="trail-link" onClick={() => setSelectedChildId(null)}>Switch player</button>
               </div>
             </div>
+            <MissionDraw key={selected.id} choices={missionRows.filter(row => !row.blocked && row.task.id !== submittingTaskId).map(row => row.task)} />
             <h2 className="mb-3 text-lg font-bold">My missions</h2>
             {missions.length === 0 ? (
               <div className="card text-center">
@@ -591,35 +601,25 @@ export default function KidsPage() {
               </div>
             ) : (
               <ul className="motion-stagger space-y-2">
-                {missions.map((t, index) => {
-                  // One shared verdict for display and for the action gate —
-                  // both must match what the server's duplicate guard allows.
-                  const query = {
-                    task: t,
-                    completions,
-                    childId: selected.id,
-                    now: new Date(),
-                    timeZone: deviceTimeZone(),
-                    familyDefault: family?.settings?.requireApprovalByDefault !== false,
-                  };
+                {missionRows.map(({ task: t, query, blocked }, index) => {
                   // Status to show for THIS occurrence (never history).
                   const shown = latestOccurrenceCompletion(query);
                   const history = occurrenceHistory(query).slice().sort((a, b) => Date.parse(String(b.completedAt ?? "")) - Date.parse(String(a.completedAt ?? "")));
                   const approvedCount = history.filter((completion) => completion.status === "APPROVED").length;
-                  // Whether the server would refuse a new submission right now.
-                  const blocked = findBlockingCompletion(query);
+
                   const completeLabel = t.recurrence.type === "oneTime"
                     ? "Mission complete"
                     : "Complete for this repeat";
                   return (
                     <li
                       key={t.id}
+                      id={`mission-${t.id}`} tabIndex={-1}
                       className={`card mission-row flex items-center gap-2.5 !p-3 ${recentMissionSuccessId === t.id ? "mission-row--success" : ""}`}
                       style={{ animationDelay: `${Math.min(index, 6) * 24}ms` }}
                     >
                       <IconTile icon={t.icon} category={t.category} size={40} />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold">{t.name}</p>
+                        <p className="[overflow-wrap:anywhere] text-sm font-bold">{t.name}</p>
                         <p className="text-xs text-ink-secondary" role="status">
                           {recentMissionSuccessId === t.id
                             ? "Sent to your parent ✓"
@@ -676,13 +676,9 @@ export default function KidsPage() {
                     </div>
                   );
                 }
-                const next = shop.filter(r => r.pointCost > selected.activePoints)
-                  .sort((a, b) => a.pointCost - b.pointCost)[0];
                 return (
                   <>
-                  <p className="mb-4 rounded-xl bg-reward-light p-3 text-sm font-semibold [overflow-wrap:anywhere]">
-                    {next ? `${next.pointCost - selected.activePoints} more stars for ${next.name}` : "You have enough stars for any one reward!"}
-                  </p>
+                  <StarGoal key={selected.id} child={selected} shop={shop} />
                   <ul className="motion-stagger grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3">
                     {shop.map((r) => {
                       const canAfford = selected.activePoints >= r.pointCost;
@@ -999,5 +995,68 @@ export default function KidsPage() {
         </div>
       </Modal>
     </main>
+  );
+}
+
+function MissionDraw({ choices }: { choices: KiddoTask[] }) {
+  const [pick, setPick] = useState("");
+  const task = choices.find(item => item.id === pick);
+  if (!choices.length) return null;
+  const others = choices.filter(item => item !== task);
+  return (
+    <section className="mission-draw" aria-label="Mission picker">
+      <div className="flex min-w-0 items-center gap-3" aria-live="polite">
+        {task ? <IconTile icon={task.icon} category={task.category} size={48} /> :
+          <svg width="52" height="52" className="shrink-0" viewBox="0 0 52 52" aria-hidden="true">
+            <g transform="rotate(-12 26 26)">
+              <rect x="5" y="5" width="42" height="42" rx="12" fill="var(--color-reward)" />
+              {[ [16,16], [36,16], [26,26], [16,36], [36,36] ].map(([x,y]) =>
+                <circle key={x + "-" + y} cx={x} cy={y} r="3.5" fill="var(--color-reward-light)" />)}
+            </g>
+          </svg>}
+        <div className="min-w-0">
+          <p className="text-sm font-semibold">{task ? `Your pick · ★ ${task.pointValue}` : "Mission mix"}</p>
+          <p className="text-xl font-bold [overflow-wrap:anywhere]">{task?.name ?? "What should I do first?"}</p>
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {task && <a className="trail-link" href={`#mission-${task.id}`}>Show mission</a>}
+        {others.length > 0 && <button type="button" className="trail-link" onClick={() =>
+          setPick(others[Math.floor(Math.random() * others.length)].id)}>
+          {task ? "Pick another" : "Pick for me"}
+        </button>}
+      </div>
+    </section>
+  );
+}
+
+function StarGoal({ child, shop }: { child: Child; shop: Reward[] }) {
+  const storageKey = `kiddo.starGoal.${child.familyId}.${child.id}`;
+  const [choice, setChoice] = useState("");
+  useEffect(() => {
+    try { setChoice(localStorage.getItem(storageKey) ?? ""); } catch { /* Session only */ }
+  }, [storageKey]);
+  const chosen = shop.find(item => item.id === choice);
+  const goal = chosen ?? shop.filter(item => item.pointCost > child.activePoints)
+    .sort((a,b) => a.pointCost - b.pointCost)[0];
+  const left = goal ? goal.pointCost - child.activePoints : 0;
+  return (
+    <section className="mission-draw">
+      <label className="block font-bold">My star goal
+        <select className="field-input mt-2 w-full" value={chosen?.id ?? ""} onChange={event => {
+          setChoice(event.target.value);
+          try { localStorage.setItem(storageKey, event.target.value); } catch { /* Session only */ }
+        }}>
+          <option value="">Closest reward</option>
+          {shop.map(item => <option key={item.id} value={item.id}>{item.name} · ★ {item.pointCost}</option>)}
+        </select>
+      </label>
+      {goal && <progress className="reward-meter" aria-label={`Stars toward ${goal.name}`}
+        value={left <= 0 ? 1 : Math.max(0, child.activePoints) / Math.max(1, goal.pointCost)} max={1} />}
+      <p role="status" className="mt-2 font-semibold [overflow-wrap:anywhere]">
+        {!goal ? "You have enough stars for any one reward!" : left <= 0 ? `Goal reached! You can ask for ${goal.name}.` :
+          `${left} more ${left === 1 ? "star" : "stars"} for ${goal.name}`}
+      </p>
+    </section>
   );
 }

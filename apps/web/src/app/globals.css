@@ -1568,3 +1568,23 @@ body {
   .approval-row__actions > button { padding-inline: .25rem; }
   .approval-row__actions svg { display: none; }
 }
+
+.mission-draw {
+  padding: 1rem;
+  margin-bottom: 1.25rem;
+  border: 1px solid color-mix(in srgb, var(--color-reward) 35%, var(--color-border));
+  border-radius: var(--radius-lg);
+  background: var(--color-reward-light);
+  color: var(--color-text);
+}
+.mission-draw select { min-height: 48px; font-size: 1rem; }
+.mission-draw .trail-link, .mission-row .chip-btn { min-height: 48px; }
+.mission-row:target {
+  scroll-margin-top: 5rem;
+  outline: 3px solid var(--color-primary);
+  outline-offset: 2px;
+}
+@media (max-width: 450px) {
+  .mission-row { flex-wrap: wrap; }
+  .mission-row .chip-btn { width: 100%; justify-content: center; }
+}
