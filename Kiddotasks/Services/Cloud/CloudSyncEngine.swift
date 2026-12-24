@@ -994,7 +994,7 @@ final class CloudSyncEngine {
             status = .signedIn
         } catch {
             // Transient network or rules failure; keep current local state.
-            status = .error(error.localizedDescription)
+            status = .error(Self.detailedError(error))
         }
         #endif
     }
@@ -1045,7 +1045,7 @@ final class CloudSyncEngine {
             #endif
         } catch {
             // Fetch failed
-            status = .error(error.localizedDescription)
+            status = .error(Self.detailedError(error))
             #if DEBUG
             print("[ForceSync] Error: \(error.localizedDescription)")
             #endif
@@ -1402,6 +1402,11 @@ final class CloudSyncEngine {
         #else
         throw FirebaseError.authNotAvailable
         #endif
+    }
+
+    private static func detailedError(_ error: Error) -> String {
+        let nsError = error as NSError
+        return "\(nsError.domain) (\(nsError.code)): \(error.localizedDescription)"
     }
 
     private func jsonSafe(_ value: Any) -> Any {

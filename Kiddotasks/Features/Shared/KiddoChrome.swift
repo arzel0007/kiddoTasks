@@ -21,10 +21,9 @@ struct CloudSyncStatusBanner: View {
     }
 
     private func label(_ text: String, action: (() -> Void)?) -> some View {
-        HStack(spacing: 10) {
+        HStack(alignment: .top, spacing: 10) {
             Text(text)
                 .font(KiddoTasksDesignTokens.Typography.captionLarge)
-                .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
             if let action { Button("Retry", action: action).fontWeight(.semibold).accessibilityHint("Try syncing family data again") }
         }
