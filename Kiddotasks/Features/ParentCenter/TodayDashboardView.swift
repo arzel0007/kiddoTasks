@@ -236,19 +236,21 @@ struct TodayDashboardView: View {
             title: "Today",
             subtitle: Date.now.formatted(date: .abbreviated, time: .omitted)
         ) {
-            Button {
-                appState.clearChildProfile()
-                appState.interfaceOverride = .kids
-            } label: {
-                Image(systemName: "ipad.landscape")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(KiddoTasksDesignTokens.Colors.primary)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(KiddoTasksDesignTokens.Colors.primary.opacity(0.10)))
+            HStack(spacing: 6) {
+                FamilyInboxBell()
+                Button {
+                    appState.clearChildProfile()
+                    appState.interfaceOverride = .kids
+                } label: {
+                    Image(systemName: "ipad.landscape")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(KiddoTasksDesignTokens.Colors.primary)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(KiddoTasksDesignTokens.Colors.primary.opacity(0.10)))
+                }
+                .buttonStyle(KiddoPressStyle())
+                .accessibilityLabel("Open Kids Station")
             }
-            .buttonStyle(KiddoPressStyle())
-            .accessibilityLabel("Open Kids Station")
-            
         }
     }
 

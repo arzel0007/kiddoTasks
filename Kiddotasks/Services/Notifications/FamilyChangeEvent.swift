@@ -3,8 +3,8 @@ import Foundation
 /// A notification-worthy family event detected by diffing consecutive cloud
 /// snapshots. Pure value type so the diffing logic is unit-testable without
 /// touching `UNUserNotificationCenter`.
-struct FamilyChangeEvent: Equatable {
-    enum Kind: String, Equatable {
+struct FamilyChangeEvent: Equatable, Codable {
+    enum Kind: String, Equatable, Codable {
         case taskSubmitted        // kid submitted → awaiting approval (parents care most)
         case taskAutoCompleted    // kid finished, no approval needed
         case taskApproved
@@ -20,6 +20,11 @@ struct FamilyChangeEvent: Equatable {
     let childName: String
     let detail: String           // task name, reward name, or points description
     let extra: String?           // e.g. point cost, delta, rejection reason
+
+    // Use the individual submission ID, never the recurring task ID.
+    var recordID: String?
+    var occurredAt: Date?
+    var key: String { "\(kind.rawValue):\(recordID ?? "")" }
 
     var title: String {
         switch kind {

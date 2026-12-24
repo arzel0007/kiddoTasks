@@ -20,6 +20,7 @@ struct ParentControlCenter: View {
     ]
 
     var body: some View {
+        @Bindable var state = appState
         ZStack(alignment: .bottom) {
             Group {
                 switch selectedTab {
@@ -47,13 +48,27 @@ struct ParentControlCenter: View {
             .padding(.horizontal, 18)
             .padding(.bottom, 10)
 
-            CloudSyncStatusBanner(status: appState.cloudSyncStatus) {
-                Task { await appState.retryCloudSync() }
+            VStack(spacing: 6) {
+                CloudSyncStatusBanner(status: appState.cloudSyncStatus) {
+                    Task { await appState.retryCloudSync() }
+                }
+                if let message = appState.cloudSync.inbox.banner,
+                   appState.currentFamily?.settings.enableNotifications != false {
+                    FamilyActivityBanner(message: message)
+                }
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
         .ignoresSafeArea(.container, edges: .bottom)
         .tint(KiddoTasksDesignTokens.Colors.primary)
+        .sheet(isPresented: $state.showFamilyInbox) {
+            FamilyInboxView { selectedTab = $0 }
+        }
+        .onAppear {
+            if appState.pendingDeepLink == "inbox" && appState.currentParent?.id != "kids-session" {
+                appState.applyDeepLink("inbox")
+            }
+        }
         .onChange(of: selectedTab) { _, _ in
             Haptic.light()
         }

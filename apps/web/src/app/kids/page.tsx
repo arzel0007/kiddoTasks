@@ -1,5 +1,7 @@
 "use client";
 
+import "./adventure.css";
+import { Adventure, Dock, Goal, TrailPairs, useLocalChoice, type Zone } from "./adventure";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -30,7 +32,7 @@ import {
   occurrenceHistory,
 } from "@/lib/occurrence";
 import { SkeletonPlayerGrid } from "@/components/skeleton";
-import { ArzAvatar, arzHandle } from "@/components/arz-companion";
+import { ArzAvatar, arzHandle, arzPlay } from "@/components/arz-companion";
 import { toast } from "@/components/toast";
 import { errorMessage } from "@/lib/errors";
 import { Modal } from "@/components/ui/modal";
@@ -108,6 +110,20 @@ export default function KidsPage() {
   const selected = children.find((c) => c.id === selectedChildId) ?? null;
   const wishlistEnabled = store.wishlistEnabled === true;
 
+  const [activeZone, setZone] = useState<Zone>("Missions");
+  const games = family?.settings?.enableMiniGames !== false;
+  const zone = !games && activeZone === "Games" ? "Missions" : activeZone;
+  const shop = selected ? rewards.filter(r => r.isActive && (r.eligibleChildIds?.length === 0 || r.eligibleChildIds?.includes(selected.id))) : [];
+  const [goalId, chooseGoal] = useLocalChoice(`kiddo.starGoal.${selected?.familyId}.${selected?.id}`);
+  const goal = shop.find(r => r.id === goalId) ?? shop.filter(r => r.pointCost > (selected?.activePoints ?? 0)).sort((a,b) => a.pointCost-b.pointCost)[0];
+  const pendingMission = tasks.find(t => t.id === pendingSubmitTaskId);
+  function go(next: Zone) {
+    setZone(next);
+    window.scrollTo(0,0);
+    if (location.hash) history.replaceState(history.state,"",location.pathname + location.search);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(".ad-hero h1")?.focus({preventScroll:true}));
+  }
+
   function missionCompletedAt(): string {
     if (missionWhen === "today") return new Date().toISOString();
     if (missionWhen === "yesterday") {
@@ -131,7 +147,7 @@ export default function KidsPage() {
       });
       setRecentMissionSuccessId(taskId);
       window.setTimeout(() => setRecentMissionSuccessId((current) => current === taskId ? null : current), 1200);
-      toast.success("Mission sent to a parent!");
+      arzHandle("taskCompleted");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn’t submit mission");
     } finally {
@@ -249,7 +265,7 @@ export default function KidsPage() {
       useFamilyStore.getState().loadKidsSession(payload);
       setPin("");
       setSelectedChildId(null);
-      toast.success("Kids Station unlocked. Have fun!");
+      arzPlay("excited");
     } catch (err) {
       const msg = errorMessage(err, "Wrong PIN — try again.");
       setUnlockError(msg);
@@ -288,7 +304,7 @@ export default function KidsPage() {
       }
       setPassword("");
       setSelectedChildId(null);
-      toast.success("Signed in — Kids Station is ready.");
+      arzPlay("excited");
     } catch (err) {
       const msg = errorMessage(err, "Sign in failed.");
       setUnlockError(msg);
@@ -514,10 +530,10 @@ export default function KidsPage() {
   }
 
   return (
-    <main id="main-content" tabIndex={-1} className="motion-page-enter min-h-screen bg-page pb-28">
-      <div className="mx-auto max-w-3xl px-4 py-6">
+    <main id="main-content" tabIndex={-1} className="adventure min-h-screen bg-page pb-28">
+      <div className="mx-auto max-w-3xl px-4 py-3">
         {/* Top bar — Arz inline with title (flat). mb-5 keeps gap before content. */}
-        <div className="mb-5 flex min-h-[96px] items-center gap-3">
+        <div className="mb-1 flex items-center gap-3">
           <Link
             href={store.parentUid ? "/parent/today" : "/"}
             className="trail-link shadow-card"
@@ -525,9 +541,8 @@ export default function KidsPage() {
             Parent
           </Link>
           <ArzAvatar kidName={selected?.name ?? children[0]?.name ?? "friend"} />
-          <h1 className="min-w-0 flex-1 [overflow-wrap:anywhere] text-2xl font-bold text-ink">
-            {selected ? `Hi, ${selected.name}!` : "Who's playing?"}
-          </h1>
+          {selected ? <p className="min-w-0 flex-1 font-semibold">{zone === "Missions" ? "Ready for an adventure?" : zone === "Shop" ? "What are you saving for?" : zone === "Games" ? "Let’s play!" : zone === "Wishes" ? "Dream big!" : "Look how far you’ve come!"}</p> :
+            <h1 className="text-2xl font-bold">Who's playing?</h1>}
         </div>
 
         {!selected ? (
@@ -554,7 +569,7 @@ export default function KidsPage() {
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => setSelectedChildId(c.id)}
+                    onClick={() => { setSelectedChildId(c.id); go("Missions"); }}
                     className="kid-child-card card flex flex-col items-center gap-3 py-7"
                     style={{ borderColor: `${c.avatar.colorHex}55`, borderWidth: 2 }}
                   >
@@ -577,20 +592,10 @@ export default function KidsPage() {
           </>
         ) : (
           <div key={selected.id} className="motion-page-enter">
-            <div className="trail-panel mb-5">
-              <div className="flex flex-wrap items-center gap-3">
-                <ChildAvatar emoji={selected.avatar.emoji} colorHex={selected.avatar.colorHex}
-                  photoURL={selected.photoURL} photoData={selected.photoData} size={52} name={selected.name} />
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-widest">My stars</p>
-                  <p className="text-3xl font-bold tabular-nums">★ {selected.activePoints}</p>
-                </div>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <a href="#shop" className="trail-link"><IconGift size={18} /> Reward shop</a>
-                <button type="button" className="trail-link" onClick={() => setSelectedChildId(null)}>Switch player</button>
-              </div>
-            </div>
+            <Adventure child={selected} kids={children} records={completions} goal={goal} zone={zone} go={go}
+              switchPlayer={() => { setShowAddForm(false); setEditingItemId(null); setSelectedChildId(null); go("Missions"); }} />
+            {zone === "Games" && <TrailPairs />}
+            {zone === "Missions" && <>
             <MissionDraw key={selected.id} choices={missionRows.filter(row => !row.blocked && row.task.id !== submittingTaskId).map(row => row.task)} />
             <h2 className="mb-3 text-lg font-bold">My missions</h2>
             {missions.length === 0 ? (
@@ -613,7 +618,7 @@ export default function KidsPage() {
                   return (
                     <li
                       key={t.id}
-                      id={`mission-${t.id}`} tabIndex={-1}
+                      data-state={shown?.status} id={`mission-${t.id}`} tabIndex={-1}
                       className={`card mission-row flex items-center gap-2.5 !p-3 ${recentMissionSuccessId === t.id ? "mission-row--success" : ""}`}
                       style={{ animationDelay: `${Math.min(index, 6) * 24}ms` }}
                     >
@@ -622,20 +627,21 @@ export default function KidsPage() {
                         <p className="[overflow-wrap:anywhere] text-sm font-bold">{t.name}</p>
                         <p className="text-xs text-ink-secondary" role="status">
                           {recentMissionSuccessId === t.id
-                            ? "Sent to your parent ✓"
+                            ? shown?.status === "APPROVED" ? "Approved ✓" : "Sent to your parent ✓"
                             : !shown
                             ? "Ready to do"
                             : shown.status === "AWAITING_APPROVAL"
-                              ? "Waiting for a parent"
+                              ? "◷ Parent is checking"
                               : shown.status === "COMPLETED"
                                 ? completeLabel
                                 : shown.status === "REJECTED"
-                                  ? "Your parent asked you to try again"
+                                  ? "Try again · You’ve got this!"
                                     : blocked
                                     ? completeLabel
                                     : `Approved ${approvedCount} time${approvedCount === 1 ? "" : "s"} · ready to do again`}
                         </p>
-                        {history.length > 0 && <details className="mt-1 text-xs text-ink-secondary"><summary className="cursor-pointer font-semibold">This repeat · {history.length} submission{history.length === 1 ? "" : "s"}</summary><ul className="mt-2 space-y-1.5">{history.map((submission) => <li key={submission.id}>{new Date(String(submission.completedAt ?? "")).toLocaleString()} · {submission.status === "AWAITING_APPROVAL" || submission.status === "COMPLETED" ? "Waiting for a parent" : submission.status === "APPROVED" ? "Approved" : "Try again"}{submission.notes ? ` — ${submission.notes}` : ""}</li>)}</ul></details>}
+                        {shown?.status === "REJECTED" && shown.notes && <p className="text-sm">{shown.notes}</p>}
+                        {history.length > 0 && <details className="mt-1 text-xs text-ink-secondary"><summary className="cursor-pointer font-semibold min-h-12 py-3">History · {history.length} submission{history.length === 1 ? "" : "s"}</summary><ul className="mt-2 space-y-1.5">{history.map((submission) => <li key={submission.id}>{new Date(String(submission.completedAt ?? "")).toLocaleString()} · {submission.status === "AWAITING_APPROVAL" || submission.status === "COMPLETED" ? "◷ Parent is checking" : submission.status === "APPROVED" ? "Approved" : "Try again"}{submission.notes ? ` — ${submission.notes}` : ""}</li>)}</ul></details>}
                       </div>
                       <span className="shrink-0 rounded-pill bg-surface px-2 py-0.5 text-xs font-bold text-primary">
                         ★ {t.pointValue}
@@ -643,6 +649,7 @@ export default function KidsPage() {
                       {!blocked ? (
                         <button
                           type="button"
+                          aria-label={`I did it! ${t.name}`}
                           className="chip-btn chip-btn--primary shrink-0"
                           disabled={submittingTaskId === t.id}
                           onClick={() => {
@@ -659,16 +666,10 @@ export default function KidsPage() {
               </ul>
             )}
 
-            {/* Reward shop — points economy (separate from wishlist). */}
-            <section id="shop" tabIndex={-1} className="mt-6 card scroll-mt-24" aria-label="Reward shop">
+            </>}
+            {zone === "Shop" && <section id="shop" className="mt-4 card" aria-label="Reward shop">
               <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><IconGift size={20} /> Reward shop</h2>
               {(() => {
-                const shop = rewards.filter(
-                  (r) =>
-                    r.isActive &&
-                    (r.eligibleChildIds?.length === 0 ||
-                      r.eligibleChildIds?.includes(selected.id))
-                );
                 if (shop.length === 0) {
                   return (
                     <div className="rounded-xl bg-surface p-3 text-sm text-ink-secondary">
@@ -678,20 +679,26 @@ export default function KidsPage() {
                 }
                 return (
                   <>
-                  <StarGoal key={selected.id} child={selected} shop={shop} />
+                  {goal ? <Goal goal={goal} stars={selected.activePoints} /> : <p>You can afford any one reward!</p>}
                   <ul className="motion-stagger grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3">
                     {shop.map((r) => {
                       const canAfford = selected.activePoints >= r.pointCost;
                       return (
                         <li
                           key={r.id}
-                          className={`reward-request rounded-card border border-border p-3 text-center ${recentRewardRequestId === r.id ? "reward-request--success" : ""}`}
+                          data-ready={canAfford} className={`reward-request rounded-card border border-border p-3 text-center ${recentRewardRequestId === r.id ? "reward-request--success" : ""}`}
                         >
-                          <IconGift size={26} className="mx-auto text-primary" />
+                          <button className="ad-pin" aria-label={`${goalId === r.id ? "Clear goal" : "Set goal"}: ${r.name}`} aria-pressed={goalId === r.id} onClick={() => {
+                            chooseGoal(goalId === r.id ? "" : r.id);
+                            arzPlay(canAfford ? "excited" : "happy");
+                          }}>
+                          <IconTile icon={r.icon || "gift.fill"} reward size={42} />
                           <p className="mt-1 [overflow-wrap:anywhere] text-sm font-bold">{r.name}</p>
                           <p className="text-xs font-semibold text-primary">
                             ★ {r.pointCost}
                           </p>
+                          <span>{goalId === r.id ? "✓ My goal" : "Set goal"}</span>
+                          </button>
                           <progress className="reward-meter" aria-label={`Stars toward ${r.name}`}
                             value={canAfford ? 1 : Math.max(0, selected.activePoints) / Math.max(1, r.pointCost)} max={1} />
                           <button
@@ -730,10 +737,10 @@ export default function KidsPage() {
                   </>
                 );
               })()}
-            </section>
+            </section>}
 
             {/* Wishlist — separate domain from points. selected childId required. */}
-            <section className="mt-6 card" aria-label="Wishlist">
+            {zone === "Wishes" && <section className="mt-6 card" aria-label="Wishlist">
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h2 className="font-bold">🎁 Wishlist</h2>
                 {wishlistEnabled ? (
@@ -903,18 +910,20 @@ export default function KidsPage() {
                   })}
                 </ul>
               )}
-            </section>
+            </section>}
           </div>
         )}
+        {selected && <Dock zone={zone} go={go} games={games} />}
       </div>
 
       <Modal
         open={pendingSubmitTaskId !== null}
         title="When did you do it?"
-        description="Tell a parent which day you finished this chore."
+        description={pendingMission ? `${pendingMission.name} · ★ ${pendingMission.pointValue}` : "Choose the day you finished."}
         onClose={() => setPendingSubmitTaskId(null)}
       >
         <div className="space-y-3 text-left">
+          {pendingMission && <IconTile icon={pendingMission.icon} category={pendingMission.category} size={48} />}
           <div className="flex flex-wrap gap-2">
             {(
               [
@@ -1004,59 +1013,29 @@ function MissionDraw({ choices }: { choices: KiddoTask[] }) {
   if (!choices.length) return null;
   const others = choices.filter(item => item !== task);
   return (
-    <section className="mission-draw" aria-label="Mission picker">
-      <div className="flex min-w-0 items-center gap-3" aria-live="polite">
-        {task ? <IconTile icon={task.icon} category={task.category} size={48} /> :
-          <svg width="52" height="52" className="shrink-0" viewBox="0 0 52 52" aria-hidden="true">
+    <section className="mission-draw" aria-label="Mission picker" aria-live="polite">
+      <div key={pick} className="ad-roll flex min-w-0 items-center gap-3">
+        <svg width="52" height="52" className="shrink-0" viewBox="0 0 52 52" aria-hidden="true">
             <g transform="rotate(-12 26 26)">
               <rect x="5" y="5" width="42" height="42" rx="12" fill="var(--color-reward)" />
               {[ [16,16], [36,16], [26,26], [16,36], [36,36] ].map(([x,y]) =>
                 <circle key={x + "-" + y} cx={x} cy={y} r="3.5" fill="var(--color-reward-light)" />)}
             </g>
-          </svg>}
+          </svg>
         <div className="min-w-0">
-          <p className="text-sm font-semibold">{task ? `Your pick · ★ ${task.pointValue}` : "Mission mix"}</p>
+          <p className="text-sm font-semibold">{task ? `Arz picked · ★ ${task.pointValue}` : "Mission mix"}</p>
           <p className="text-xl font-bold [overflow-wrap:anywhere]">{task?.name ?? "What should I do first?"}</p>
         </div>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        {task && <a className="trail-link" href={`#mission-${task.id}`}>Show mission</a>}
-        {others.length > 0 && <button type="button" className="trail-link" onClick={() =>
-          setPick(others[Math.floor(Math.random() * others.length)].id)}>
+        {task && <a className="trail-link" href={`#mission-${task.id}`}>Let’s go!</a>}
+        {others.length > 0 && <button type="button" className="trail-link" onClick={() => {
+          arzPlay("surprised");
+          setPick(others[Math.floor(Math.random() * others.length)].id);
+        }}>
           {task ? "Pick another" : "Pick for me"}
         </button>}
       </div>
-    </section>
-  );
-}
-
-function StarGoal({ child, shop }: { child: Child; shop: Reward[] }) {
-  const storageKey = `kiddo.starGoal.${child.familyId}.${child.id}`;
-  const [choice, setChoice] = useState("");
-  useEffect(() => {
-    try { setChoice(localStorage.getItem(storageKey) ?? ""); } catch { /* Session only */ }
-  }, [storageKey]);
-  const chosen = shop.find(item => item.id === choice);
-  const goal = chosen ?? shop.filter(item => item.pointCost > child.activePoints)
-    .sort((a,b) => a.pointCost - b.pointCost)[0];
-  const left = goal ? goal.pointCost - child.activePoints : 0;
-  return (
-    <section className="mission-draw">
-      <label className="block font-bold">My star goal
-        <select className="field-input mt-2 w-full" value={chosen?.id ?? ""} onChange={event => {
-          setChoice(event.target.value);
-          try { localStorage.setItem(storageKey, event.target.value); } catch { /* Session only */ }
-        }}>
-          <option value="">Closest reward</option>
-          {shop.map(item => <option key={item.id} value={item.id}>{item.name} · ★ {item.pointCost}</option>)}
-        </select>
-      </label>
-      {goal && <progress className="reward-meter" aria-label={`Stars toward ${goal.name}`}
-        value={left <= 0 ? 1 : Math.max(0, child.activePoints) / Math.max(1, goal.pointCost)} max={1} />}
-      <p role="status" className="mt-2 font-semibold [overflow-wrap:anywhere]">
-        {!goal ? "You have enough stars for any one reward!" : left <= 0 ? `Goal reached! You can ask for ${goal.name}.` :
-          `${left} more ${left === 1 ? "star" : "stars"} for ${goal.name}`}
-      </p>
     </section>
   );
 }

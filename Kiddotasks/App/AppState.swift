@@ -30,6 +30,7 @@ final class AppState {
     var pendingDeepLink: String?
     /// Set when a notification arrived in foreground/background.
     var lastNotificationRoute: String?
+    var showFamilyInbox = false
 
     /// True when the Firebase SDK is linked and configured with a plist.
     var isCloudEnabled: Bool { cloudSync.isAvailable }
@@ -274,8 +275,10 @@ final class AppState {
             pendingDeepLink = route
             return
         }
-        // Future: switch parent tab via a published index.
+        pendingDeepLink = nil
         switch route {
+        case "inbox":
+            showFamilyInbox = true
         case "approvals", "today":
             toastInfo("Open Today to review approvals")
         case "rewards":
@@ -433,6 +436,8 @@ final class AppState {
     }
 
     func signOut() {
+        showFamilyInbox = false
+        pendingDeepLink = nil
         currentChildProfile = nil
         gamesModeActive = false
         gamesTabRequested = false

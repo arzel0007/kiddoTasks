@@ -9,6 +9,7 @@ import UIKit
 @main
 struct KiddotasksApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @Environment(\.scenePhase) private var scenePhase
     @State private var appState = AppState()
     @State private var theme = ThemeStore()
     @State private var showSplash = true
@@ -59,8 +60,15 @@ struct KiddotasksApp: App {
                     }
                 }
             }
-            .onChange(of: AppState.sharedNotificationRoute) { _, route in
-                guard let route else { return }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active, appState.isAuthenticated {
+                    Task { await appState.refreshFamilyFromCloud() }
+                } else if phase == .background {
+                    appState.cloudSync.inbox.flush()
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .kiddoNotificationTapped)) { _ in
+                guard let route = AppState.sharedNotificationRoute else { return }
                 AppState.sharedNotificationRoute = nil
                 appState.handleNotificationRoute(route)
             }

@@ -576,12 +576,15 @@ struct MissionCard: View {
                     .font(KiddoTasksDesignTokens.Typography.titleSmall)
                     .foregroundStyle(KiddoTasksDesignTokens.Colors.text)
                 if isAvailableAgain {
-                    Text("Approved \(approvedCount) time\(approvedCount == 1 ? "" : "s") · ready again")
+                    Label("Approved \(approvedCount) · ready again", systemImage: "arrow.clockwise")
                         .font(KiddoTasksDesignTokens.Typography.captionSmall)
                         .fontWeight(.semibold)
                         .foregroundStyle(KiddoTasksDesignTokens.Colors.success)
                 } else {
-                    StatusChip(status: completion?.status, fallback: task.category.displayName)
+                    StatusChip(status: completion?.status, fallback: "Ready to do")
+                    if completion?.status == .rejected, let note = completion?.notes, !note.isEmpty {
+                        Text(note).font(.subheadline).foregroundStyle(KiddoTasksDesignTokens.Colors.text)
+                    }
                 }
             }
             Spacer()
@@ -675,7 +678,7 @@ struct RewardShopCard: View {
                 .lineLimit(2)
 
             // Progress toward cost
-            let progress = min(1, Double(points) / Double(max(reward.pointCost, 1)))
+            let progress = reward.canAfford(with: points) ? 1.0 : max(0, Double(points) / Double(max(reward.pointCost, 1)))
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule()
@@ -684,7 +687,7 @@ struct RewardShopCard: View {
                         .fill(reward.canAfford(with: points)
                               ? KiddoTasksDesignTokens.Colors.success
                               : KiddoTasksDesignTokens.Colors.primary)
-                        .frame(width: max(8, geo.size.width * progress))
+                        .frame(width: geo.size.width * progress)
                 }
             }
             .frame(height: 8)

@@ -32,7 +32,7 @@ export function Modal({ open, title, description, onClose, children }: ModalProp
     previouslyFocused.current = document.activeElement as HTMLElement | null;
     const t = window.setTimeout(() => {
       const items = focusables();
-      (items[0] ?? panelRef.current)?.focus();
+      (items[0] ?? panelRef.current)?.focus({ preventScroll: true });
     }, 30);
 
     const prevOverflow = document.body.style.overflow;
@@ -41,7 +41,7 @@ export function Modal({ open, title, description, onClose, children }: ModalProp
     return () => {
       window.clearTimeout(t);
       document.body.style.overflow = prevOverflow;
-      previouslyFocused.current?.focus?.();
+      previouslyFocused.current?.focus?.({ preventScroll: true });
     };
   }, [open, focusables]);
 

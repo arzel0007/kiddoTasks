@@ -31,10 +31,16 @@ enum FamilyChangeDetector {
         childNames: [String: String] = [:],
         taskNames: [String: String] = [:],
         rewardNames: [String: (name: String, cost: Int)] = [:],
+        // A parent inbox can catch up after suspension. Pending records may
+        // be backdated, so their identity matters more than the chore date.
+        catchUpSince: Date? = nil,
         now: Date = Date()
     ) -> [FamilyChangeEvent] {
         var events: [FamilyChangeEvent] = []
-        let isRecent: (Date) -> Bool = { now.timeIntervalSince($0) < recencyWindow }
+        let isRecent: (Date) -> Bool = { date in
+            if let catchUpSince { return date >= catchUpSince }
+            return now.timeIntervalSince(date) < recencyWindow
+        }
         let kidName: (String) -> String = { childNames[$0] ?? "Your kid" }
 
         // --- Completions ---------------------------------------------
@@ -47,10 +53,19 @@ enum FamilyChangeDetector {
             if let old = oldCompletions[completion.id] {
                 guard old.status != completion.status else { continue }
             }
-            if let event = completionEvent(
+            if var event = completionEvent(
                 for: completion, taskName: taskName,
-                kidName: kidName(completion.childId), isRecent: isRecent
-            ) { events.append(event) }
+                kidName: kidName(completion.childId),
+                isRecent: { date in
+                    isRecent(date) || (catchUpSince != nil && (
+                        completion.status == .awaitingApproval || completion.status == .completed ||
+                        oldCompletions[completion.id] != nil))
+                }
+            ) {
+                event.recordID = completion.id
+                event.occurredAt = completion.approvedAt ?? completion.completedAt
+                events.append(event)
+            }
         }
 
         // --- Reward claims -------------------------------------------
@@ -63,11 +78,17 @@ enum FamilyChangeDetector {
             if let old = oldClaims[claim.id] {
                 guard old.status != claim.status else { continue }
             }
-            if let event = claimEvent(
+            if var event = claimEvent(
                 for: claim, rewardName: reward?.name ?? "a reward",
                 cost: reward?.cost, kidName: kidName(claim.childId),
-                isRecent: isRecent
-            ) { events.append(event) }
+                isRecent: { date in
+                    isRecent(date) || (catchUpSince != nil && (claim.status == .claimed || oldClaims[claim.id] != nil))
+                }
+            ) {
+                event.recordID = claim.id
+                event.occurredAt = claim.approvedAt ?? claim.claimedAt
+                events.append(event)
+            }
         }
 
         // --- Point ledger (manual adjustments / bonuses / reversals) --
@@ -81,7 +102,7 @@ enum FamilyChangeDetector {
             let body = "\(kidName(tx.childId)) \(verb) \(delta) — \(tx.description)"
             events.append(FamilyChangeEvent(
                 kind: .pointsAdjusted, childName: kidName(tx.childId),
-                detail: body, extra: nil
+                detail: body, extra: nil, recordID: tx.id, occurredAt: tx.createdAt
             ))
         }
 

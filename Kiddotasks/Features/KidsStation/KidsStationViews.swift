@@ -356,61 +356,57 @@ struct MissionsView: View {
             Group {
                 if let child {
                     let missions = appState.store.tasksForChild(child.id)
-                    if missions.isEmpty {
-                        ScrollView {
-                            EmptyStateView(
-                                emoji: "🎯",
-                                title: "All clear",
-                                message: "No missions for today. Great job!"
-                            )
-                            .frame(maxWidth: .infinity, minHeight: 360)
-                        }
-                        .refreshable { await appState.refreshFamilyFromCloud(showStatus: true) }
-                    } else {
-                        ScrollViewReader { proxy in
-                            List {
-                                let choices = missions.filter {
-                                    appState.store.blockingCompletion(taskId: $0.id, childId: child.id) == nil
-                                }
-                                if !choices.isEmpty {
-                                    MissionDraw(choices: choices) { proxy.scrollTo($0, anchor: .center) }
-                                        .id(child.id)
-                                        .listRowBackground(Color.clear)
-                                        .listRowSeparator(.hidden)
-                                }
-                                ForEach(Array(missions.enumerated()), id: \.element.id) { index, task in
-                                    // Status for THIS occurrence only — never history — plus
-                                    // the server's verdict on whether a new submit is allowed.
-                                    let completion = appState.store.latestOccurrenceCompletion(taskId: task.id, childId: child.id)
-                                    let blocked = appState.store.blockingCompletion(taskId: task.id, childId: child.id)
-                                    let approvedCount = appState.store.occurrenceCompletionHistory(taskId: task.id, childId: child.id).filter { $0.status == .approved }.count
-                                    Button {
-                                        selectedTask = task
-                                    } label: {
-                                        MissionCard(task: task, completion: completion, approvedCount: approvedCount, isAvailableAgain: approvedCount > 0 && blocked == nil)
-                                            .padding(.vertical, 1)
-                                    }
-                                    .buttonStyle(CardPressStyle())
-                                    .id(task.id)
+                    ScrollViewReader { proxy in
+                        List {
+                            AdventureTrail(child: child)
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                            if missions.isEmpty {
+                                EmptyStateView(emoji: "🎯", title: "All clear", message: "No missions for today. Great job!")
                                     .listRowBackground(Color.clear)
                                     .listRowSeparator(.hidden)
-                                    .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
-                                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                        if blocked == nil {
-                                            Button {
-                                                quickSubmit(task: task, child: child)
-                                            } label: {
-                                                Label("Done", systemImage: "checkmark.circle.fill")
-                                            }
-                                            .tint(KiddoTasksDesignTokens.Colors.success)
+                            }
+                            let choices = missions.filter {
+                                appState.store.blockingCompletion(taskId: $0.id, childId: child.id) == nil
+                            }
+                            if !choices.isEmpty {
+                                MissionDraw(choices: choices) { proxy.scrollTo($0, anchor: .center) }
+                                    .id(child.id)
+                                    .listRowBackground(Color.clear)
+                                    .listRowSeparator(.hidden)
+                            }
+                            ForEach(Array(missions.enumerated()), id: \.element.id) { index, task in
+                                // Status for THIS occurrence only — never history — plus
+                                // the server's verdict on whether a new submit is allowed.
+                                let completion = appState.store.latestOccurrenceCompletion(taskId: task.id, childId: child.id)
+                                let blocked = appState.store.blockingCompletion(taskId: task.id, childId: child.id)
+                                let approvedCount = appState.store.occurrenceCompletionHistory(taskId: task.id, childId: child.id).filter { $0.status == .approved }.count
+                                Button {
+                                    selectedTask = task
+                                } label: {
+                                    MissionCard(task: task, completion: completion, approvedCount: approvedCount, isAvailableAgain: approvedCount > 0 && blocked == nil)
+                                        .padding(.vertical, 1)
+                                }
+                                .buttonStyle(CardPressStyle())
+                                .id(task.id)
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                                .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16))
+                                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                    if blocked == nil {
+                                        Button {
+                                            quickSubmit(task: task, child: child)
+                                        } label: {
+                                            Label("Done", systemImage: "checkmark.circle.fill")
                                         }
+                                        .tint(KiddoTasksDesignTokens.Colors.success)
                                     }
                                 }
                             }
-                            .listStyle(.plain)
-                            .scrollContentBackground(.hidden)
-                            .refreshable { await appState.refreshFamilyFromCloud(showStatus: true) }
                         }
+                        .listStyle(.plain)
+                        .scrollContentBackground(.hidden)
+                        .refreshable { await appState.refreshFamilyFromCloud(showStatus: true) }
                     }
                 }
             }
@@ -433,15 +429,13 @@ struct MissionsView: View {
                             }
                             .font(KiddoTasksDesignTokens.Typography.captionLarge)
                             .fontWeight(.semibold)
-                            .foregroundStyle(KiddoTasksDesignTokens.Colors.textSecondary)
+                            .foregroundStyle(Color.primary)
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
+                            .frame(minHeight: 48)
                             .background(Capsule().fill(KiddoTasksDesignTokens.Colors.surfaceCard.opacity(0.85)))
                             .buttonStyle(KiddoPressStyle())
 
-                            if let child {
-                                PointsBadge(points: child.activePoints, compact: true)
-                            }
+
                         }
                     }
                     if let child, BirthdayReminder.upcomingBirthdays(children: [child]).first?.isToday == true {
@@ -569,130 +563,132 @@ struct TaskDetailView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 14) {
-                    Image(systemName: task.icon)
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 64, height: 64)
-                        .background {
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(task.category.palette.accent)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack(spacing: 14) {
+                        Image(systemName: task.icon)
+                            .font(.system(size: 28, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 64, height: 64)
+                            .background {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .fill(task.category.palette.accent)
+                            }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(task.name)
+                                .font(KiddoTasksDesignTokens.Typography.headingSmall)
+                            Text("Earn \(task.pointValue) ⭐")
+                                .font(KiddoTasksDesignTokens.Typography.captionLarge)
+                                .foregroundStyle(Color(hex: "#365F8C"))
                         }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(task.name)
-                            .font(KiddoTasksDesignTokens.Typography.headingSmall)
-                        Text("Earn \(task.pointValue) ⭐")
-                            .font(KiddoTasksDesignTokens.Typography.captionLarge)
-                            .foregroundStyle(Color(hex: "#365F8C"))
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
-                }
 
-                if !task.description.isEmpty {
-                    Text(task.description)
-                        .font(KiddoTasksDesignTokens.Typography.bodyMedium)
-                        .foregroundStyle(KiddoTasksDesignTokens.Colors.textSecondary)
-                }
+                    if !task.description.isEmpty {
+                        Text(task.description)
+                            .font(KiddoTasksDesignTokens.Typography.bodyMedium)
+                            .foregroundStyle(KiddoTasksDesignTokens.Colors.textSecondary)
+                    }
 
-                if let existing {
-                    Text(latestStatus(for: existing))
-                        .font(KiddoTasksDesignTokens.Typography.bodyMedium)
-                    if let message = existing.notes, !message.isEmpty {
-                        Text("Parent said: \(message)")
+                    if let existing {
+                        Text(latestStatus(for: existing))
+                            .font(KiddoTasksDesignTokens.Typography.bodyMedium)
+                        if let message = existing.notes, !message.isEmpty {
+                            Text("Parent said: \(message)")
+                                .font(KiddoTasksDesignTokens.Typography.bodyMedium)
+                                .foregroundStyle(KiddoTasksDesignTokens.Colors.textSecondary)
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(KiddoTasksDesignTokens.Colors.surface)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                    }
+
+                    let submissions = appState.store.occurrenceCompletionHistory(taskId: task.id, childId: child.id).sorted { $0.completedAt > $1.completedAt }
+                    if !submissions.isEmpty {
+                        DisclosureGroup("This repeat · \(submissions.count) submission\(submissions.count == 1 ? "" : "s")") {
+                            VStack(alignment: .leading, spacing: 10) {
+                                ForEach(submissions) { submission in
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(submission.completedAt.formatted(date: .abbreviated, time: .shortened))
+                                            .font(KiddoTasksDesignTokens.Typography.captionLarge)
+                                        Text(submission.status == .awaitingApproval || submission.status == .completed ? "Waiting for a parent" : submission.status == .approved ? "Approved" : "Try again" )
+                                            .font(KiddoTasksDesignTokens.Typography.captionSmall)
+                                            .foregroundStyle(KiddoTasksDesignTokens.Colors.textSecondary)
+                                        if let note = submission.notes, !note.isEmpty { Text("Parent said: \(note)").font(KiddoTasksDesignTokens.Typography.captionSmall) }
+                                    }
+                                }
+                            }.padding(.top, 8)
+                        }
+                        .font(KiddoTasksDesignTokens.Typography.captionLarge)
+                    }
+
+                    if let blocker {
+                        Text(blockerMessage(for: blocker))
                             .font(KiddoTasksDesignTokens.Typography.bodyMedium)
                             .foregroundStyle(KiddoTasksDesignTokens.Colors.textSecondary)
                             .padding(12)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(KiddoTasksDesignTokens.Colors.surface)
+                            .background(KiddoTasksDesignTokens.Colors.successLight)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                }
 
-                let submissions = appState.store.occurrenceCompletionHistory(taskId: task.id, childId: child.id).sorted { $0.completedAt > $1.completedAt }
-                if !submissions.isEmpty {
-                    DisclosureGroup("This repeat · \(submissions.count) submission\(submissions.count == 1 ? "" : "s")") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach(submissions) { submission in
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(submission.completedAt.formatted(date: .abbreviated, time: .shortened))
+                    // When did you do it? — only when the server would accept it.
+                    if blocker == nil {
+                        Text("When did you do it?")
+                            .font(KiddoTasksDesignTokens.Typography.titleSmall)
+                        HStack(spacing: 8) {
+                            ForEach(MissionWhen.allCases) { option in
+                                Button {
+                                    when = option
+                                } label: {
+                                    Text(option.label)
                                         .font(KiddoTasksDesignTokens.Typography.captionLarge)
-                                    Text(submission.status == .awaitingApproval || submission.status == .completed ? "Waiting for a parent" : submission.status == .approved ? "Approved" : "Try again" )
-                                        .font(KiddoTasksDesignTokens.Typography.captionSmall)
-                                        .foregroundStyle(KiddoTasksDesignTokens.Colors.textSecondary)
-                                    if let note = submission.notes, !note.isEmpty { Text("Parent said: \(note)").font(KiddoTasksDesignTokens.Typography.captionSmall) }
-                                }
-                            }
-                        }.padding(.top, 8)
-                    }
-                    .font(KiddoTasksDesignTokens.Typography.captionLarge)
-                }
-
-                if let blocker {
-                    Text(blockerMessage(for: blocker))
-                        .font(KiddoTasksDesignTokens.Typography.bodyMedium)
-                        .foregroundStyle(KiddoTasksDesignTokens.Colors.textSecondary)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(KiddoTasksDesignTokens.Colors.successLight)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-
-                // When did you do it? — only when the server would accept it.
-                if blocker == nil {
-                    Text("When did you do it?")
-                        .font(KiddoTasksDesignTokens.Typography.titleSmall)
-                    HStack(spacing: 8) {
-                        ForEach(MissionWhen.allCases) { option in
-                            Button {
-                                when = option
-                            } label: {
-                                Text(option.label)
-                                    .font(KiddoTasksDesignTokens.Typography.captionLarge)
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(
-                                        when == option ? .white : KiddoTasksDesignTokens.Colors.text
-                                    )
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 10)
-                                    .frame(minHeight: 44)
-                                    .background(
-                                        Capsule().fill(
-                                            when == option
-                                                ? KiddoTasksDesignTokens.Colors.primary
-                                                : KiddoTasksDesignTokens.Colors.surface
+                                        .fontWeight(.semibold)
+                                        .foregroundStyle(
+                                            when == option ? .white : KiddoTasksDesignTokens.Colors.text
                                         )
-                                    )
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 10)
+                                        .frame(minHeight: 48)
+                                        .background(
+                                            Capsule().fill(
+                                                when == option
+                                                    ? KiddoTasksDesignTokens.Colors.primary
+                                                    : KiddoTasksDesignTokens.Colors.surface
+                                            )
+                                        )
+                                }
+                                .buttonStyle(KiddoPressStyle())
+                                .accessibilityValue(when == option ? "Selected" : "")
                             }
-                            .buttonStyle(KiddoPressStyle())
-                            .accessibilityValue(when == option ? "Selected" : "")
                         }
-                    }
 
-                    if when == .other {
-                        DatePicker(
-                            "Day",
-                            selection: $otherDate,
-                            in: ...Date(),
-                            displayedComponents: .date
-                        )
-                        .datePickerStyle(.compact)
-                        .labelsHidden()
-                    }
+                        if when == .other {
+                            DatePicker(
+                                "Day",
+                                selection: $otherDate,
+                                in: ...Date(),
+                                displayedComponents: .date
+                            )
+                            .datePickerStyle(.compact)
+                            .labelsHidden()
+                        }
 
-                    PrimaryButton(
-                        title: submitButtonTitle,
-                        color: KiddoTasksDesignTokens.Colors.success,
-                        systemImage: isSubmitting ? "hourglass" : "checkmark.circle.fill"
-                    ) {
-                        submitCompletion()
+                        PrimaryButton(
+                            title: submitButtonTitle,
+                            color: KiddoTasksDesignTokens.Colors.primaryDeep,
+                            systemImage: isSubmitting ? "hourglass" : "checkmark.circle.fill"
+                        ) {
+                            submitCompletion()
+                        }
+                        .buttonStyle(ExtraBouncyPressStyle())
+                        .disabled(isSubmitting)
                     }
-                    .buttonStyle(ExtraBouncyPressStyle())
-                    .disabled(isSubmitting)
                 }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .kiddoChildPageBackground(child, base: KiddoTasksDesignTokens.PageBackgrounds.kidsMissionSky)
             .navigationTitle("Mission")
             .navigationBarTitleDisplayMode(.inline)
@@ -720,7 +716,6 @@ struct TaskDetailView: View {
                     $0.childId == child.id && $0.completedAt >= startOfDay
                 }.count
                 Arz.handle(todays >= 3 ? .multipleTasksCompleted : .taskCompleted)
-                appState.toastSuccess("Mission sent to a parent")
                 onFinish(true)
             } catch {
                 isSubmitting = false
@@ -767,6 +762,11 @@ struct CelebrationView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = false
 
+    @Environment(AppState.self) private var appState
+    private var needsApproval: Bool {
+        task.requiresParentApproval(using: appState.currentFamily?.settings ?? .default)
+    }
+
     var body: some View {
         VStack(spacing: 24) {
             Spacer()
@@ -795,8 +795,8 @@ struct CelebrationView: View {
             Text("You finished \(task.name)")
                 .font(KiddoTasksDesignTokens.Typography.headingSmall)
                 .multilineTextAlignment(.center)
-            Text("+\(task.pointValue) ⭐")
-                .font(KiddoTasksDesignTokens.Typography.pointsDisplay)
+            Text(needsApproval ? "Waiting for a parent" : "+\(task.pointValue) ⭐")
+                .font(needsApproval ? .headline : KiddoTasksDesignTokens.Typography.pointsDisplay)
                 .foregroundStyle(Color(hex: "#365F8C"))
             Spacer()
             PrimaryButton(title: "Next mission", color: KiddoTasksDesignTokens.Colors.success) { onDone() }
@@ -842,24 +842,27 @@ struct RewardShopView: View {
                                 .padding([.horizontal, .top])
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                                 ForEach(Array(shop.enumerated()), id: \.element.id) { index, reward in
-                                    Button {
-                                        claim(reward, child: child)
-                                    } label: {
-                                        ZStack {
-                                            RewardShopCard(reward: reward, points: child.activePoints)
-                                            if reward.canAfford(with: child.activePoints) {
-                                                SparkleOverlay(color: KiddoTasksDesignTokens.KidsColors.sunshine)
+                                    VStack(spacing: 6) {
+                                        Button {
+                                            claim(reward, child: child)
+                                        } label: {
+                                            ZStack {
+                                                RewardShopCard(reward: reward, points: child.activePoints)
+                                                if reward.canAfford(with: child.activePoints) {
+                                                    SparkleOverlay(color: KiddoTasksDesignTokens.KidsColors.sunshine)
+                                                }
                                             }
                                         }
-                                    }
-                                    .buttonStyle(.plain)
-                                    .disabled(!reward.canAfford(with: child.activePoints))
-                                    .wiggle(trigger: wiggleTrigger && reward.canAfford(with: child.activePoints))
-                                    .popIn(delay: Double(index) * 0.06)
-                                    .onAppear {
-                                        if reward.canAfford(with: child.activePoints) {
-                                            wiggleTrigger = true
+                                        .buttonStyle(.plain)
+                                        .disabled(!reward.canAfford(with: child.activePoints))
+                                        .wiggle(trigger: wiggleTrigger && reward.canAfford(with: child.activePoints))
+                                        .popIn(delay: Double(index) * 0.06)
+                                        .onAppear {
+                                            if reward.canAfford(with: child.activePoints) {
+                                                wiggleTrigger = true
+                                            }
                                         }
+                                        GoalButton(child: child, reward: reward)
                                     }
                                 }
                             }
@@ -915,9 +918,10 @@ struct AchievementsView: View {
             Group {
                 if earned.isEmpty {
                     ScrollView {
+                        if let child { AdventureTrail(child: child, albumMode: true).padding() }
                         EmptyStateView(
                             emoji: "🏅",
-                            title: "No badges yet",
+                            title: "No mission badges yet",
                             message: "Finish missions to earn badges."
                         )
                         .frame(maxWidth: .infinity, minHeight: 360)
@@ -925,6 +929,7 @@ struct AchievementsView: View {
                     .refreshable { await appState.refreshFamilyFromCloud(showStatus: true) }
                 } else {
                     ScrollView {
+                        if let child { AdventureTrail(child: child, albumMode: true).padding() }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                             ForEach(Array(earned.enumerated()), id: \.element.id) { index, achievement in
                                 VStack(spacing: 10) {
@@ -976,17 +981,21 @@ private struct MissionDraw: View {
     let choices: [KiddoTask]
     let show: (String) -> Void
     @State private var pick: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var spin = 0
 
     var body: some View {
         let task = choices.first { $0.id == pick }
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Image(systemName: task?.icon ?? "die.face.5.fill")
+                Image(systemName: "die.face.5.fill")
+                    .rotationEffect(.degrees(Double(spin) * 360))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.45), value: spin)
                     .font(.largeTitle)
                     .foregroundStyle(KiddoTasksDesignTokens.Colors.primaryDeep)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading) {
-                    Text(task.map { "Your pick · ★ \($0.pointValue)" } ?? "Mission mix")
+                    Text(task.map { "Arz picked · ★ \($0.pointValue)" } ?? "Mission mix")
                         .font(.subheadline.bold())
                     Text(task?.name ?? "What should I do first?")
                         .font(.title3.bold())
@@ -1009,13 +1018,15 @@ private struct MissionDraw: View {
     private func actions(_ task: KiddoTask?) -> some View {
         if let task {
             Button { show(task.id) } label: {
-                Text("Show mission").font(.headline).padding(.horizontal, 12).frame(minHeight: 48)
+                Text("Let’s go!").font(.headline).padding(.horizontal, 12).frame(minHeight: 48)
                     .background(KiddoTasksDesignTokens.Colors.surface, in: Capsule())
             }
             .buttonStyle(CardPressStyle())
         }
         if task == nil || choices.count > 1 {
             Button {
+                spin += 1
+                Arz.play(.surprised)
                 pick = choices.filter { $0.id != pick }.randomElement()?.id
                 Haptic.light()
             } label: {
@@ -1029,12 +1040,14 @@ private struct MissionDraw: View {
     }
 }
 
-private struct StarGoalCard: View {
+struct StarGoalCard: View {
+    let compact: Bool
     let child: Child
     let shop: [Reward]
     @AppStorage private var choice: String
 
-    init(child: Child, shop: [Reward]) {
+    init(child: Child, shop: [Reward], compact: Bool = false) {
+        self.compact = compact
         self.child = child
         self.shop = shop
         _choice = AppStorage(wrappedValue: "", "kiddo.starGoal.\(child.familyId).\(child.id)")
@@ -1044,18 +1057,10 @@ private struct StarGoalCard: View {
         let chosen = shop.first { $0.id == choice }
         let goal = chosen ?? shop.filter { $0.pointCost > child.activePoints }.min { $0.pointCost < $1.pointCost }
         VStack(alignment: .leading, spacing: KiddoTasksDesignTokens.Spacing.small) {
-            Label("\(child.activePoints) stars", systemImage: "star.fill").font(.title2.bold())
-            Text("My star goal").font(.headline)
-            Picker("My star goal", selection: Binding(get: { chosen?.id ?? "" }, set: { choice = $0 })) {
-                Text("Closest reward").tag("")
-                ForEach(shop) { item in
-                    Text("\(item.name) · ★ \(item.pointCost)").tag(item.id)
-                }
+            if !compact {
+                Label("\(child.activePoints) stars", systemImage: "star.fill").font(.title2.bold())
+                Text("Tap Set goal to choose a reward.").font(.subheadline)
             }
-            .pickerStyle(.menu)
-            .tint(KiddoTasksDesignTokens.Colors.primaryDeep)
-            .frame(minHeight: 48)
-            .background(KiddoTasksDesignTokens.Colors.surface, in: RoundedRectangle(cornerRadius: 14))
             if let goal {
                 let left = goal.pointCost - child.activePoints
                 ProgressView(value: left <= 0 ? 1.0 : Double(max(0, child.activePoints)) / Double(max(1, goal.pointCost)))
@@ -1072,5 +1077,11 @@ private struct StarGoalCard: View {
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(KiddoTasksDesignTokens.Colors.rewardLight, in: RoundedRectangle(cornerRadius: 18))
+        .onChange(of: child.activePoints) { previous, current in
+            if let chosen, previous < chosen.pointCost && current >= chosen.pointCost {
+                Arz.play(.excited)
+                Haptic.light()
+            }
+        }
     }
 }

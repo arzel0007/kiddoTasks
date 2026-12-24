@@ -39,6 +39,7 @@ enum CloudSyncStatus: Equatable {
 @MainActor
 @Observable
 final class CloudSyncEngine {
+    let inbox = FamilyInbox()
     private unowned let store: LocalFamilyDataStore
 
     private var familyListener: Any?
@@ -92,6 +93,9 @@ final class CloudSyncEngine {
 
     init(store: LocalFamilyDataStore) {
         self.store = store
+        if let family = store.family, let parent = store.parent {
+            inbox.activate(familyID: family.id, parentID: parent.id)
+        }
     }
 
     // MARK: - Lifecycle
@@ -504,6 +508,7 @@ final class CloudSyncEngine {
     }
 
     func signOut() {
+        inbox.reset()
         #if canImport(FirebaseAuth) && canImport(FirebaseFirestore) && canImport(FirebaseFunctions)
         if isAvailable {
             try? Auth.auth().signOut()
@@ -615,6 +620,7 @@ final class CloudSyncEngine {
             achievements: achievements,
             wishlistItems: wishlistItems
         )
+        inbox.reset()
         store.clearSyncMeta()
         store.applyRemote(snapshot)
         store.markPushAcknowledged()
@@ -661,6 +667,9 @@ final class CloudSyncEngine {
     ) async throws -> (id: String, status: String, pointsAwarded: Int?) {
         #if canImport(FirebaseFunctions)
         guard isAvailable else { throw FirebaseError.authNotAvailable }
+        let write = inbox.beginWrite()
+        var localEvents: [String] = []
+        defer { inbox.finishWrite(write, ignoring: localEvents) }
         let payload = wishlistCallablePayload(familyId: familyId, childId: childId)
         var body = payload
         body["taskId"] = taskId
@@ -672,6 +681,13 @@ final class CloudSyncEngine {
             .httpsCallable("submitTaskCompletion")
             .call(body)
         let data = result.data as? [String: Any]
+        if let id = data?["completionId"] as? String {
+            switch data?["status"] as? String {
+            case "APPROVED": localEvents = ["taskApproved:\(id)"]
+            case "COMPLETED": localEvents = ["taskAutoCompleted:\(id)"]
+            default: localEvents = ["taskSubmitted:\(id)"]
+            }
+        }
         return (
             data?["completionId"] as? String ?? UUID().uuidString,
             data?["status"] as? String ?? "AWAITING_APPROVAL",
@@ -687,13 +703,18 @@ final class CloudSyncEngine {
     func claimReward(familyId: String, rewardId: String, childId: String) async throws -> String {
         #if canImport(FirebaseFunctions)
         guard isAvailable else { throw FirebaseError.authNotAvailable }
+        let write = inbox.beginWrite()
+        var localEvents: [String] = []
+        defer { inbox.finishWrite(write, ignoring: localEvents) }
         var body = wishlistCallablePayload(familyId: familyId, childId: childId)
         body["rewardId"] = rewardId
         let result = try await Functions.functions()
             .httpsCallable("claimReward")
             .call(body)
         let data = result.data as? [String: Any]
-        return data?["claimId"] as? String ?? UUID().uuidString
+        let id = data?["claimId"] as? String ?? UUID().uuidString
+        localEvents = ["rewardClaimed:\(id)"]
+        return id
         #else
         throw FirebaseError.authNotAvailable
         #endif
@@ -707,6 +728,9 @@ final class CloudSyncEngine {
     ) async throws {
         #if canImport(FirebaseFunctions)
         guard isAvailable else { throw FirebaseError.authNotAvailable }
+        let write = inbox.beginWrite()
+        var localEvents: [String] = []
+        defer { inbox.finishWrite(write, ignoring: localEvents) }
         var payload: [String: Any] = [
             "familyId": familyId,
             "completionId": completion.id,
@@ -721,6 +745,7 @@ final class CloudSyncEngine {
         _ = try await Functions.functions()
             .httpsCallable("approveTaskCompletion")
             .call(payload)
+        localEvents = ["taskApproved:\(completion.id)"]
         #else
         throw FirebaseError.authNotAvailable
         #endif
@@ -735,10 +760,16 @@ final class CloudSyncEngine {
     ) async throws {
         #if canImport(FirebaseFunctions)
         guard isAvailable else { throw FirebaseError.authNotAvailable }
+        let write = inbox.beginWrite()
+        var localEvents: [String] = []
+        defer { inbox.finishWrite(write, ignoring: localEvents) }
         var payload: [String: Any] = ["familyId": familyId, "childId": childId, "reason": reason]
         if let amount { payload["amount"] = amount }
         if let targetBalance { payload["targetBalance"] = targetBalance }
-        _ = try await Functions.functions().httpsCallable("adjustChildPoints").call(payload)
+        let result = try await Functions.functions().httpsCallable("adjustChildPoints").call(payload)
+        if let id = (result.data as? [String: Any])?["transactionId"] as? String {
+            localEvents = ["pointsAdjusted:\(id)"]
+        }
         await invalidateFingerprintAndRefresh()
         #else
         throw FirebaseError.authNotAvailable
@@ -748,6 +779,9 @@ final class CloudSyncEngine {
     func rejectTaskCompletion(familyId: String, completionId: String, reason: String) async throws {
         #if canImport(FirebaseFunctions)
         guard isAvailable else { throw FirebaseError.authNotAvailable }
+        let write = inbox.beginWrite()
+        var localEvents: [String] = []
+        defer { inbox.finishWrite(write, ignoring: localEvents) }
         _ = try await Functions.functions()
             .httpsCallable("rejectTaskCompletion")
             .call([
@@ -755,6 +789,7 @@ final class CloudSyncEngine {
                 "completionId": completionId,
                 "reason": reason,
             ])
+        localEvents = ["taskRejected:\(completionId)"]
         #else
         throw FirebaseError.authNotAvailable
         #endif
@@ -768,6 +803,9 @@ final class CloudSyncEngine {
     ) async throws {
         #if canImport(FirebaseFunctions)
         guard isAvailable else { throw FirebaseError.authNotAvailable }
+        let write = inbox.beginWrite()
+        var localEvents: [String] = []
+        defer { inbox.finishWrite(write, ignoring: localEvents) }
         var payload: [String: Any] = [
             "familyId": familyId,
             "claimId": claim.id,
@@ -782,6 +820,7 @@ final class CloudSyncEngine {
         _ = try await Functions.functions()
             .httpsCallable("approveRewardClaim")
             .call(payload)
+        localEvents = ["rewardApproved:\(claim.id)"]
         #else
         throw FirebaseError.authNotAvailable
         #endif
@@ -790,6 +829,9 @@ final class CloudSyncEngine {
     func rejectRewardClaim(familyId: String, claimId: String, reason: String) async throws {
         #if canImport(FirebaseFunctions)
         guard isAvailable else { throw FirebaseError.authNotAvailable }
+        let write = inbox.beginWrite()
+        var localEvents: [String] = []
+        defer { inbox.finishWrite(write, ignoring: localEvents) }
         _ = try await Functions.functions()
             .httpsCallable("rejectRewardClaim")
             .call([
@@ -797,6 +839,7 @@ final class CloudSyncEngine {
                 "claimId": claimId,
                 "reason": reason,
             ])
+        localEvents = ["rewardRejected:\(claimId)"]
         #else
         throw FirebaseError.authNotAvailable
         #endif
@@ -1195,7 +1238,8 @@ final class CloudSyncEngine {
         store.applyRemote(snapshot)
         lastFetchedFingerprint = incomingFingerprint
 
-        guard let previous else { return }
+        let sameAccount = previous?.family.id == snapshot.family.id && previous?.parent.id == snapshot.parent.id
+        inbox.activate(familyID: snapshot.family.id, parentID: snapshot.parent.id)
         let childNames = Dictionary(
             uniqueKeysWithValues: snapshot.children.map { ($0.id, $0.name) }
         )
@@ -1206,15 +1250,17 @@ final class CloudSyncEngine {
             uniqueKeysWithValues: snapshot.rewards.map { ($0.id, ($0.name, $0.pointCost)) }
         )
         let events = FamilyChangeDetector.detectChanges(
-            older: previous,
+            older: sameAccount ? previous : nil,
             newer: snapshot,
             childNames: childNames,
             taskNames: taskNames,
-            rewardNames: rewardNames
+            rewardNames: rewardNames,
+            catchUpSince: inbox.lastCheck ?? Date().addingTimeInterval(-FamilyChangeDetector.recencyWindow)
         )
-        LocalFamilyNotifier.notify(
+        inbox.receive(
             events,
-            enabled: snapshot.family.settings.enableNotifications
+            enabled: snapshot.family.settings.enableNotifications,
+            initial: !sameAccount
         )
     }
 

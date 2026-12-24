@@ -129,6 +129,7 @@ final class NotificationService: NSObject {
     nonisolated func handleRemoteNotification(route: String?) {
         Task { @MainActor in
             AppState.sharedNotificationRoute = route ?? "today"
+            NotificationCenter.default.post(name: .kiddoNotificationTapped, object: nil)
         }
     }
 }
@@ -168,6 +169,10 @@ extension NotificationService: UNUserNotificationCenterDelegate {
         let route = (userInfo["route"] as? String) ?? "today"
         handleRemoteNotification(route: route)
     }
+}
+
+extension Notification.Name {
+    static let kiddoNotificationTapped = Notification.Name("kiddoNotificationTapped")
 }
 
 extension AppState {
