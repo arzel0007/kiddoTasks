@@ -35,20 +35,23 @@ struct TodayDashboardView: View {
                 // Pinned header — matches Tasks/Rewards/Family/History.
                 header
 
-                ScrollView {
-                    VStack(spacing: KiddoTasksDesignTokens.Spacing.medium) {
-                        birthdayBanner
-                        pendingApprovalsCard
-                        rewardRequestsCard
-                        statTiles
-                        childProgress
-                        WeeklyStarsCard(series: weeklySeries)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: KiddoTasksDesignTokens.Spacing.medium) {
+                            reviewOverview(proxy)
+                            birthdayBanner
+                            pendingApprovalsCard.id("missions")
+                            rewardRequestsCard.id("rewards")
+                            statTiles
+                            childProgress
+                            WeeklyStarsCard(series: weeklySeries)
+                        }
+                        .padding(.horizontal, KiddoTasksDesignTokens.Spacing.medium)
+                        .padding(.bottom, KiddoTasksDesignTokens.Spacing.xLarge)
                     }
-                    .padding(.horizontal, KiddoTasksDesignTokens.Spacing.medium)
-                    .padding(.bottom, KiddoTasksDesignTokens.Spacing.xLarge)
+                    .scrollContentBackground(.hidden)
+                    .refreshable { await appState.refreshFamilyFromCloud(showStatus: true) }
                 }
-                .scrollContentBackground(.hidden)
-                .refreshable { await appState.refreshFamilyFromCloud(showStatus: true) }
             }
             .kiddoPageBackground(KiddoTasksDesignTokens.PageBackgrounds.parentPage)
             .toolbar(.hidden, for: .navigationBar)
@@ -249,23 +252,49 @@ struct TodayDashboardView: View {
         }
     }
 
+    private func reviewOverview(_ proxy: ScrollViewProxy) -> some View {
+        let count = totals.pendingApprovals + totals.pendingRewardRequests
+        return VStack(alignment: .leading, spacing: KiddoTasksDesignTokens.Spacing.small) {
+            Text("Family today").font(.subheadline.bold())
+            Text(count == 0 ? "All caught up" : count == 1 ? "1 request to review" : "\(count) requests to review")
+                .font(.title2.bold())
+                .accessibilityAddTraits(.isHeader)
+            ViewThatFits(in: .horizontal) {
+                HStack { reviewLinks(proxy) }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading) { reviewLinks(proxy) }
+            }
+        }
+        .foregroundStyle(KiddoTasksDesignTokens.Colors.text)
+        .padding(KiddoTasksDesignTokens.Spacing.medium)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .bottomTrailing) {
+            Image(systemName: "mountain.2.fill")
+                .resizable().scaledToFit().frame(width: 136)
+                .foregroundStyle(KiddoTasksDesignTokens.Colors.primary.opacity(0.13))
+                .accessibilityHidden(true)
+        }
+        .background(KiddoTasksDesignTokens.Colors.primaryLight, in: RoundedRectangle(cornerRadius: 18))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+
+    @ViewBuilder
+    private func reviewLinks(_ proxy: ScrollViewProxy) -> some View {
+        Button { proxy.scrollTo("missions", anchor: .top) } label: {
+            Label("Missions · \(totals.pendingApprovals)", systemImage: "checkmark.circle")
+                .font(.subheadline.bold()).padding(.horizontal, 12).frame(minHeight: 44)
+                .background(KiddoTasksDesignTokens.Colors.surface, in: Capsule())
+        }
+        Button { proxy.scrollTo("rewards", anchor: .top) } label: {
+            Label("Rewards · \(totals.pendingRewardRequests)", systemImage: "gift")
+                .font(.subheadline.bold()).padding(.horizontal, 12).frame(minHeight: 44)
+                .background(KiddoTasksDesignTokens.Colors.rewardLight, in: Capsule())
+        }
+    }
+
     // MARK: Stat tiles
 
     private var statTiles: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
-            StatTile(
-                value: totals.pendingApprovals,
-                label: "Missions to review",
-                icon: "checkmark.seal.fill",
-                color: KiddoTasksDesignTokens.Colors.primary
-            )
-            StatTile(
-                value: totals.pendingRewardRequests,
-                label: "Reward requests",
-                icon: "gift.fill",
-                color: KiddoTasksDesignTokens.Colors.reward,
-                tinted: true
-            )
             StatTile(
                 value: totals.starsEarned,
                 label: "Stars earned today",

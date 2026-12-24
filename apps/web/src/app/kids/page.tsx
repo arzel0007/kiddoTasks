@@ -511,12 +511,12 @@ export default function KidsPage() {
         <div className="mb-5 flex min-h-[96px] items-center gap-3">
           <Link
             href={store.parentUid ? "/parent/today" : "/"}
-            className="rounded-full bg-white/80 px-3 py-1.5 text-xs font-bold text-ink-secondary shadow-card"
+            className="trail-link shadow-card"
           >
             Parent
           </Link>
           <ArzAvatar kidName={selected?.name ?? children[0]?.name ?? "friend"} />
-          <h1 className="min-w-0 flex-1 truncate text-2xl font-bold text-ink">
+          <h1 className="min-w-0 flex-1 [overflow-wrap:anywhere] text-2xl font-bold text-ink">
             {selected ? `Hi, ${selected.name}!` : "Who's playing?"}
           </h1>
         </div>
@@ -558,7 +558,7 @@ export default function KidsPage() {
                       name={c.name}
                     />
                     <p className="text-base font-bold">{c.name}</p>
-                    <span className="rounded-pill bg-reward-light px-2.5 py-1 text-xs font-bold text-[#8a6420]">
+                    <span className="rounded-pill bg-reward-light px-2.5 py-1 text-xs font-bold text-ink">
                       ★ {c.activePoints}
                     </span>
                   </button>
@@ -568,39 +568,21 @@ export default function KidsPage() {
           </>
         ) : (
           <div key={selected.id} className="motion-page-enter">
-            <div
-              className="mb-5 rounded-card p-5 text-white shadow-card"
-              style={{ background: selected.avatar.colorHex }}
-            >
-              <div className="flex items-center gap-3">
-                <ChildAvatar
-                  emoji={selected.avatar.emoji}
-                  colorHex="#ffffff"
-                  photoURL={selected.photoURL}
-                  photoData={selected.photoData}
-                  size={56}
-                  name={selected.name}
-                />
-                <div className="flex-1">
-                  <p className="text-xs font-semibold uppercase tracking-wide opacity-90">
-                    Missions
-                  </p>
-                  <p className="text-2xl font-bold">Hi, {selected.name}!</p>
+            <div className="trail-panel mb-5">
+              <div className="flex flex-wrap items-center gap-3">
+                <ChildAvatar emoji={selected.avatar.emoji} colorHex={selected.avatar.colorHex}
+                  photoURL={selected.photoURL} photoData={selected.photoData} size={52} name={selected.name} />
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-widest">My stars</p>
+                  <p className="text-3xl font-bold tabular-nums">★ {selected.activePoints}</p>
                 </div>
-                <span className="rounded-full bg-white/20 px-3 py-1.5 text-sm font-bold">
-                  ★ {selected.activePoints}
-                </span>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <a href="#shop" className="trail-link"><IconGift size={18} /> Reward shop</a>
+                <button type="button" className="trail-link" onClick={() => setSelectedChildId(null)}>Switch player</button>
               </div>
             </div>
-
-            <button
-              type="button"
-              className="mb-4 text-sm font-semibold text-primary"
-              onClick={() => setSelectedChildId(null)}
-            >
-              ← Switch player
-            </button>
-
+            <h2 className="mb-3 text-lg font-bold">My missions</h2>
             {missions.length === 0 ? (
               <div className="card text-center">
                 <p className="text-4xl">🎯</p>
@@ -678,8 +660,8 @@ export default function KidsPage() {
             )}
 
             {/* Reward shop — points economy (separate from wishlist). */}
-            <section className="mt-6 card" aria-label="Reward shop">
-              <h2 className="mb-3 font-bold">🎁 Reward shop</h2>
+            <section id="shop" tabIndex={-1} className="mt-6 card scroll-mt-24" aria-label="Reward shop">
+              <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><IconGift size={20} /> Reward shop</h2>
               {(() => {
                 const shop = rewards.filter(
                   (r) =>
@@ -694,8 +676,14 @@ export default function KidsPage() {
                     </div>
                   );
                 }
+                const next = shop.filter(r => r.pointCost > selected.activePoints)
+                  .sort((a, b) => a.pointCost - b.pointCost)[0];
                 return (
-                  <ul className="motion-stagger grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <>
+                  <p className="mb-4 rounded-xl bg-reward-light p-3 text-sm font-semibold [overflow-wrap:anywhere]">
+                    {next ? `${next.pointCost - selected.activePoints} more stars for ${next.name}` : "You have enough stars for any one reward!"}
+                  </p>
+                  <ul className="motion-stagger grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3">
                     {shop.map((r) => {
                       const canAfford = selected.activePoints >= r.pointCost;
                       return (
@@ -703,13 +691,13 @@ export default function KidsPage() {
                           key={r.id}
                           className={`reward-request rounded-card border border-border p-3 text-center ${recentRewardRequestId === r.id ? "reward-request--success" : ""}`}
                         >
-                          <p className="text-2xl" aria-hidden>
-                            🎁
-                          </p>
-                          <p className="mt-1 truncate text-sm font-bold">{r.name}</p>
+                          <IconGift size={26} className="mx-auto text-primary" />
+                          <p className="mt-1 [overflow-wrap:anywhere] text-sm font-bold">{r.name}</p>
                           <p className="text-xs font-semibold text-primary">
                             ★ {r.pointCost}
                           </p>
+                          <progress className="reward-meter" aria-label={`Stars toward ${r.name}`}
+                            value={canAfford ? 1 : Math.max(0, selected.activePoints) / Math.max(1, r.pointCost)} max={1} />
                           <button
                             type="button"
                             className="chip-btn chip-btn--primary mt-2 w-full"
@@ -737,12 +725,13 @@ export default function KidsPage() {
                               ? "Asked ✓"
                               : canAfford
                               ? <><IconGift size={14} /> Ask parent</>
-                                : "Need more ★"}
+                                : `${r.pointCost - selected.activePoints} to go`}
                           </button>
                         </li>
                       );
                     })}
                   </ul>
+                  </>
                 );
               })()}
             </section>

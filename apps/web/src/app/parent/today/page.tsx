@@ -43,7 +43,16 @@ export default function TodayPage() {
     approveRewardClaim,
     rejectRewardClaim,
   } = useFamilyStore();
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingActions, setPendingActions] = useState<Record<string, "approve" | "decline">>({});
+
+  function setPendingAction(id: string, action: "approve" | "decline" | null) {
+    setPendingActions((current) => {
+      const next = { ...current };
+      if (action) next[id] = action;
+      else delete next[id];
+      return next;
+    });
+  }
   const [resolvedCompletions, setResolvedCompletions] = useState<Array<{
     item: (typeof completions)[number];
     result: string;
@@ -100,7 +109,7 @@ export default function TodayPage() {
   ];
 
   async function onApproveCompletion(c: (typeof completions)[number]) {
-    setBusyId(c.id);
+    setPendingAction(c.id, "approve");
     try {
       const task = tasks.find((t) => t.id === c.taskId);
       await approveTaskCompletion({
@@ -114,12 +123,12 @@ export default function TodayPage() {
     } catch (e) {
       toast.error(errorMessage(e, "Couldn’t approve mission"));
     } finally {
-      setBusyId(null);
+      setPendingAction(c.id, null);
     }
   }
 
   async function onRejectCompletion(c: { id: string }, reason: string) {
-    setBusyId(c.id);
+    setPendingAction(c.id, "decline");
     try {
       await rejectTaskCompletion({ completionId: c.id, reason: reason.trim() });
       const completion = completions.find((item) => item.id === c.id);
@@ -130,12 +139,12 @@ export default function TodayPage() {
     } catch (e) {
       toast.error(errorMessage(e, "Couldn’t decline mission"));
     } finally {
-      setBusyId(null);
+      setPendingAction(c.id, null);
     }
   }
 
   async function onApproveClaim(c: (typeof claims)[number]) {
-    setBusyId(c.id);
+    setPendingAction(c.id, "approve");
     try {
       const reward = rewards.find((r) => r.id === c.rewardId);
       await approveRewardClaim({
@@ -151,12 +160,12 @@ export default function TodayPage() {
     } catch (e) {
       toast.error(errorMessage(e, "Couldn’t approve reward"));
     } finally {
-      setBusyId(null);
+      setPendingAction(c.id, null);
     }
   }
 
   async function onRejectClaim(c: { id: string }) {
-    setBusyId(c.id);
+    setPendingAction(c.id, "decline");
     try {
       await rejectRewardClaim({ claimId: c.id });
       const claim = claims.find((item) => item.id === c.id);
@@ -165,7 +174,7 @@ export default function TodayPage() {
     } catch (e) {
       toast.error(errorMessage(e, "Couldn’t decline reward"));
     } finally {
-      setBusyId(null);
+      setPendingAction(c.id, null);
     }
   }
 
@@ -186,8 +195,19 @@ export default function TodayPage() {
     );
   }
 
+  const reviews = pendingApprovals.length + pendingClaims.length;
   return (
     <div className="space-y-4">
+      <section className="trail-panel" aria-label="Family overview">
+        <p className="text-xs font-bold uppercase tracking-widest">Family today</p>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight" aria-live="polite">
+          {reviews ? `${reviews} ${reviews === 1 ? "request" : "requests"} to review` : "All caught up"}
+        </h1>
+        <nav className="mt-3 flex flex-wrap gap-2" aria-label="Jump to reviews">
+          <a className="trail-link" href="#missions"><IconCheck size={18} /> Missions · {pendingApprovals.length}</a>
+          <a className="trail-link" href="#requests"><IconGift size={18} /> Rewards · {pendingClaims.length}</a>
+        </nav>
+      </section>
       {/* Birthday reminders (next 7 days) */}
       {birthdays.length > 0 && (
         <div className="space-y-2">
@@ -236,20 +256,20 @@ export default function TodayPage() {
           <button
             type="button"
             className="btn-primary"
-            disabled={!rejectingCompletion || busyId === rejectingCompletion?.id}
+            disabled={!rejectingCompletion || Boolean(rejectingCompletion && pendingActions[rejectingCompletion.id])}
             onClick={() => rejectingCompletion && void onRejectCompletion(rejectingCompletion, declineReason)}
           >
-            {busyId === rejectingCompletion?.id ? "Declining…" : "Decline mission"}
+            {Boolean(rejectingCompletion && pendingActions[rejectingCompletion.id]) ? "Declining…" : "Decline mission"}
           </button>
         </div>
       </Modal>
-      <section className="card">
+      <section id="missions" tabIndex={-1} className="card scroll-mt-32">
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <IconCheck size={18} className="text-primary" />
             <h2 className="font-bold">Waiting for approval</h2>
           </div>
-          <span className="rounded-pill bg-primary-light px-2.5 py-1 text-xs font-bold text-primary" aria-label={`${pendingApprovals.length} missions waiting for approval`}>
+          <span className="rounded-pill bg-primary-light px-2.5 py-1 text-xs font-bold text-ink" aria-label={`${pendingApprovals.length} missions waiting for approval`}>
             {pendingApprovals.length}
           </span>
         </div>
@@ -265,16 +285,11 @@ export default function TodayPage() {
                 <li
                   key={c.id}
                   className={`approval-row flex items-center gap-3 rounded-xl bg-surface p-3 ${result ? "approval-row--success" : ""}`}
+                  aria-busy={Boolean(pendingActions[c.id])}
                 >
                   {child && (
-                    <ChildAvatar
-                      emoji={child.avatar.emoji}
-                      colorHex={child.avatar.colorHex}
-                      photoURL={child.photoURL}
-                      photoData={child.photoData}
-                      size={36}
-                      name={child.name}
-                    />
+                    <ChildAvatar emoji={child.avatar.emoji} colorHex={child.avatar.colorHex}
+                      photoURL={child.photoURL} photoData={child.photoData} size={36} name={child.name} />
                   )}
                   <div className="approval-row__details min-w-0 flex-1">
                     <p className="text-sm font-semibold">
@@ -282,27 +297,27 @@ export default function TodayPage() {
                       {task ? ` · ${task.name}` : ""}
                     </p>
                     <p className="text-xs text-ink-secondary">
-                      {result ?? `${formatFriendlyWhen(c.completedAt)} · Needs your approval`}
+                      {formatFriendlyWhen(c.completedAt)}{task && ` · ${task.pointValue} stars`}
                     </p>
                   </div>
                   {result ? <span className="motion-success" role="status">{result}</span> : <div className="approval-row__actions flex shrink-0 gap-1.5">
                     <button
                       type="button"
                       className="btn-secondary btn-compact"
-                      disabled={busyId === c.id}
+                      disabled={Boolean(pendingActions[c.id])}
                       onClick={() => { setRejectingCompletion(c); setDeclineReason(""); }}
                     >
                       <IconX size={14} />
-                      {busyId === c.id ? "…" : "Decline"}
+                      {pendingActions[c.id] === "decline" ? "Declining…" : "Decline"}
                     </button>
                     <button
                       type="button"
                       className="btn-primary btn-compact"
-                      disabled={busyId === c.id}
+                      disabled={Boolean(pendingActions[c.id])}
                       onClick={() => void onApproveCompletion(c)}
                     >
                       <IconCheck size={14} />
-                      {busyId === c.id ? "…" : "Approve"}
+                      {pendingActions[c.id] === "approve" ? "Approving…" : "Approve"}
                     </button>
                   </div>}
                 </li>
@@ -312,10 +327,11 @@ export default function TodayPage() {
         )}
       </section>
 
-      <section className="card">
+      <section id="requests" tabIndex={-1} className="card scroll-mt-32">
         <div className="mb-3 flex items-center gap-2">
           <IconGift size={18} className="text-primary" />
-          <h2 className="font-bold">Reward requests</h2>
+          <h2 className="flex-1 font-bold">Reward requests</h2>
+          <span className="rounded-pill bg-reward-light px-2.5 py-1 text-xs font-bold">{pendingClaims.length}</span>
         </div>
         {claimRows.length === 0 ? (
           <p className="text-sm text-ink-secondary">No reward requests right now.</p>
@@ -329,34 +345,39 @@ export default function TodayPage() {
                 <li
                   key={c.id}
                   className={`approval-row flex items-center gap-3 rounded-xl bg-surface p-3 ${result ? "approval-row--success" : ""}`}
+                  aria-busy={Boolean(pendingActions[c.id])}
                 >
+                  {child && (
+                    <ChildAvatar emoji={child.avatar.emoji} colorHex={child.avatar.colorHex}
+                      photoURL={child.photoURL} photoData={child.photoData} size={36} name={child.name} />
+                  )}
                   <div className="approval-row__details min-w-0 flex-1">
                     <p className="text-sm font-semibold">
                       {child?.name ?? "Child"}
                       {reward ? ` wants “${reward.name}”` : " wants a reward"}
                     </p>
                     <p className="text-xs text-ink-secondary">
-                      {reward ? `★ ${reward.pointCost}` : "Needs your approval"}
+                      {formatFriendlyWhen(c.claimedAt)}{reward && ` · Costs ${reward.pointCost} stars`}
                     </p>
                   </div>
                   {result ? <span className="motion-success" role="status">{result}</span> : <div className="approval-row__actions flex shrink-0 gap-1.5">
                     <button
                       type="button"
                       className="btn-secondary btn-compact"
-                      disabled={busyId === c.id}
+                      disabled={Boolean(pendingActions[c.id])}
                       onClick={() => void onRejectClaim(c)}
                     >
                       <IconX size={14} />
-                      {busyId === c.id ? "…" : "Decline"}
+                      {pendingActions[c.id] === "decline" ? "Declining…" : "Decline"}
                     </button>
                     <button
                       type="button"
                       className="btn-primary btn-compact"
-                      disabled={busyId === c.id}
+                      disabled={Boolean(pendingActions[c.id])}
                       onClick={() => void onApproveClaim(c)}
                     >
                       <IconCheck size={14} />
-                      {busyId === c.id ? "…" : "Approve"}
+                      {pendingActions[c.id] === "approve" ? "Approving…" : "Approve"}
                     </button>
                   </div>}
                 </li>
@@ -367,18 +388,7 @@ export default function TodayPage() {
       </section>
 
       {/* Metric cards — white / semantic tint only (Calm Adventure) */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <MetricCard
-          label="Missions to review"
-          value={pendingApprovals.length}
-          icon={<IconCheck size={18} />}
-        />
-        <MetricCard
-          label="Reward requests"
-          value={pendingClaims.length}
-          icon={<IconGift size={18} />}
-          variant="reward"
-        />
+      <div className="grid grid-cols-2 gap-3">
         <MetricCard
           label="Active chores"
           value={activeTasks.length}
@@ -422,10 +432,10 @@ export default function TodayPage() {
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{c.name}</p>
-                    <p className="text-sm text-ink-secondary">{due} missions due</p>
+                    <p className="text-sm text-ink-secondary">{due} active missions</p>
                   </div>
                   <span
-                    className="rounded-pill px-2.5 py-1 text-xs font-bold text-[#8a6420]"
+                    className="rounded-pill px-2.5 py-1 text-xs font-bold text-ink"
                     style={{ background: "var(--color-reward-light)" }}
                     aria-label={`${c.activePoints} stars`}
                   >

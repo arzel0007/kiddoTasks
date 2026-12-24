@@ -825,6 +825,26 @@ struct RewardShopView: View {
                         .refreshable { await appState.refreshFamilyFromCloud(showStatus: true) }
                     } else {
                         ScrollView {
+                            let next = shop.filter { $0.pointCost > child.activePoints }
+                                .min { $0.pointCost < $1.pointCost }
+                            VStack(alignment: .leading, spacing: KiddoTasksDesignTokens.Spacing.small) {
+                                Label("\(child.activePoints) stars", systemImage: "star.fill")
+                                    .font(.title2.bold())
+                                if let next {
+                                    Text("\(next.pointCost - child.activePoints) more stars for \(next.name)")
+                                        .font(.headline)
+                                    ProgressView(value: Double(max(0, child.activePoints)), total: Double(max(1, next.pointCost)))
+                                        .tint(KiddoTasksDesignTokens.Colors.primary)
+                                        .accessibilityLabel("Stars toward \(next.name)")
+                                } else {
+                                    Text("You have enough stars for any one reward!")
+                                }
+                            }
+                            .foregroundStyle(KiddoTasksDesignTokens.Colors.text)
+                            .padding()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(KiddoTasksDesignTokens.Colors.rewardLight, in: RoundedRectangle(cornerRadius: 18))
+                            .padding([.horizontal, .top])
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                                 ForEach(Array(shop.enumerated()), id: \.element.id) { index, reward in
                                     Button {
