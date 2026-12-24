@@ -454,21 +454,24 @@ export default function KidsPage() {
                 </label>
                 <input
                   id="kids-station-pin"
+                  type="password"
+                  aria-describedby="kids-pin-hint"
                   className="field-input"
                   inputMode="numeric"
                   placeholder="4–6 digits"
                   autoComplete="one-time-code"
                   value={pin}
-                  onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  onChange={(e) => { setPin(e.target.value.replace(/\D/g, "").slice(0, 6)); setUnlockError(null); }}
                   aria-invalid={Boolean(unlockError)}
                 />
               </div>
+              <p id="kids-pin-hint" className="text-sm">Ask a parent for the PIN in Family settings.</p>
               {unlockError ? (
                 <p className="field-error text-left" role="alert">
                   {unlockError}
                 </p>
               ) : null}
-              <button className="btn-primary w-full" type="submit" disabled={busy}>
+              <button className="btn-primary w-full" type="submit" disabled={busy || pin.length < 4}>
                 {busy && <span className="btn-spinner mr-2" aria-hidden="true" />}
                 Open Kids Station
               </button>

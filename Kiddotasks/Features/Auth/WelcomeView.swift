@@ -11,62 +11,63 @@ struct WelcomeView: View {
     @State private var showKidsPIN = false
     @State private var showAbout = false
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private typealias Colors = KiddoTasksDesignTokens.Colors
+
     var body: some View {
-        VStack(spacing: KiddoTasksDesignTokens.Spacing.medium) {
-            Spacer()
-
-            KiddoTasksLogoMark(size: 108)
-                .padding(.bottom, KiddoTasksDesignTokens.Spacing.small)
-
-            Text("KiddoTasks")
-                .font(KiddoTasksDesignTokens.Typography.displayLarge)
-            Text("Missions for kids. Support for parents.")
-                .font(KiddoTasksDesignTokens.Typography.bodyLarge)
-                .foregroundStyle(KiddoTasksDesignTokens.Colors.textSecondary)
-                .multilineTextAlignment(.center)
-
-            Spacer()
-
-            if appState.store.hasExistingAccount {
-                PrimaryButton(
-                    title: "Sign in",
-                    color: KiddoTasksDesignTokens.Colors.primary
-                ) { showSignIn = true }
-                SecondaryButton(title: "Kids Station (PIN)") { showKidsPIN = true }
-                SecondaryButton(title: "Join existing family") { showJoinWithCode = true }
-                SecondaryButton(title: "Create a new family") { showSignUp = true }
-            } else {
-                PrimaryButton(
-                    title: "Create family",
-                    color: KiddoTasksDesignTokens.Colors.primary
-                ) { showSignUp = true }
-                SecondaryButton(title: "Kids Station (PIN)") { showKidsPIN = true }
-                SecondaryButton(title: "Join existing family") { showJoinWithCode = true }
-                SecondaryButton(title: "I already have a family — sign in") { showSignIn = true }
+        GeometryReader { geo in
+            let wide = geo.size.width >= 768 && typeSize <= .xLarge
+            let layout = wide ? AnyLayout(HStackLayout(alignment: .center, spacing: 28))
+                              : AnyLayout(VStackLayout(spacing: 20))
+            ScrollView {
+                VStack(spacing: 20) {
+                    HStack {
+                        KiddoTasksLogoMark(size: 40)
+                        Text("KiddoTasks").font(.headline)
+                        Spacer()
+                        Button("Sign in") { showSignIn = true }
+                            .font(.headline).frame(minHeight: 44)
+                    }
+                    layout {
+                        entry
+                        WelcomeMissionDemo()
+                    }
+                    DisclosureGroup("How it works") {
+                        VStack(alignment: .leading, spacing: 16) {
+                            Label("Add your kids and choose a family PIN. Kids don’t need email accounts.", systemImage: "person.2.fill")
+                            Label("Assign chores, set star values and choose which missions need approval.", systemImage: "checklist")
+                            Label("Kids earn stars and ask for rewards you choose together.", systemImage: "gift.fill")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical)
+                    }
+                    .padding()
+                    .background(Colors.surfaceCard, in: RoundedRectangle(cornerRadius: 18))
+                    DisclosureGroup("Compare family plans") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Free · ₱0 forever").font(.headline)
+                            Text("\(KiddoPlan.freeMaxChildren) child, up to \(KiddoPlan.freeMaxTasks) chores and 7 days of history. Includes Kids Station, stars and rewards.")
+                            Divider()
+                            Text("Premium · \(KiddoPlan.premiumPriceDisplay)").font(.headline)
+                            Text("Unlimited kids and chores, co-parent access, full history, allowance modes and weekly bonuses.")
+                        }
+                        .font(.subheadline)
+                        .padding(.vertical)
+                    }
+                    .padding()
+                    .background(Colors.surfaceCard, in: RoundedRectangle(cornerRadius: 18))
+                    Text(appState.isCloudEnabled
+                         ? "Your family’s missions and stars sync across devices."
+                         : "Your family data stays on this device.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("About KiddoTasks") { showAbout = true }
+                        .frame(minHeight: 44)
+                }
+                .frame(maxWidth: wide ? 980 : 540)
+                .padding(KiddoTasksDesignTokens.Spacing.medium)
+                .frame(maxWidth: .infinity)
             }
-
-            Text(appState.isCloudEnabled
-                 ? "Your family is saved securely in the cloud and stays in sync on every device."
-                 : (appState.store.hasExistingAccount
-                    ? "Sign in opens the family saved on this device. Connect Firebase for cross-device sync."
-                    : "Data stays on this device until you connect Firebase."))
-                .font(KiddoTasksDesignTokens.Typography.captionSmall)
-                .foregroundStyle(KiddoTasksDesignTokens.Colors.textTertiary)
-                .multilineTextAlignment(.center)
-                .padding(.top, KiddoTasksDesignTokens.Spacing.xxSmall)
-
-            Button {
-                showAbout = true
-            } label: {
-                Text("About KiddoTasks")
-                    .font(KiddoTasksDesignTokens.Typography.captionLarge)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(KiddoTasksDesignTokens.Colors.primary)
-            }
-            .buttonStyle(KiddoPressStyle())
-            .padding(.top, KiddoTasksDesignTokens.Spacing.small)
         }
-        .padding(KiddoTasksDesignTokens.Spacing.xLarge)
         .kiddoPageBackground(KiddoTasksDesignTokens.PageBackgrounds.welcome)
         .sheet(isPresented: $showAbout) {
             AboutKiddoTasksSheet()
@@ -98,6 +99,54 @@ struct WelcomeView: View {
             if isShowing { appState.clearAuthMessages() }
         }
     }
+
+    private var entry: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Small missions.\nBig little achievements.")
+                .font(.system(.largeTitle, design: .rounded, weight: .heavy))
+                .accessibilityAddTraits(.isHeader)
+            Text("Kids collect stars, parents cheer them on, and everyone chooses rewards together.")
+                .foregroundStyle(.secondary)
+            entrance("Parent Center", hint: appState.store.hasExistingAccount ? "Welcome back · Sign in" : "Sign in to manage missions", icon: "person.2.fill", primary: true) {
+                showSignIn = true
+            }
+            entrance("Kids Station", hint: "Open with your family PIN", icon: "star.fill", primary: false) {
+                showKidsPIN = true
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack { accountLinks }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading) { accountLinks }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var accountLinks: some View {
+        Button("Create a free family") { showSignUp = true }.frame(minHeight: 48)
+        Spacer(minLength: 10)
+        Button("Join with code") { showJoinWithCode = true }.frame(minHeight: 48)
+    }
+
+    private func entrance(_ title: String, hint: String, icon: String, primary: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.title2).accessibilityHidden(true)
+                VStack(alignment: .leading) {
+                    Text(title).font(.headline)
+                    Text(hint).font(.subheadline)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").accessibilityHidden(true)
+            }
+            .foregroundStyle(primary ? Color.white : Color.primary)
+            .multilineTextAlignment(.leading)
+            .padding()
+            .background(primary ? Colors.primaryDeep : Colors.surfaceCard, in: RoundedRectangle(cornerRadius: 18))
+            .kiddotasksShadow(.small)
+        }
+        .buttonStyle(KiddoPressStyle())
+    }
+
 }
 
 struct SignUpView: View {

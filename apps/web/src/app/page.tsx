@@ -1,5 +1,7 @@
 "use client";
 
+import { WelcomeAdventure, WelcomePlans } from "./welcome-adventure";
+import { IconUsers, IconTasks, IconGift } from "@/components/icons";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -48,7 +50,7 @@ const AUTH_COPY: Record<AuthMode, { title: string; blurb: string; badge: string 
   },
   kids: {
     title: "Kids Station",
-    blurb: "Enter the family PIN from a parent’s device.",
+    blurb: "Ask a parent for the 4–6 digit PIN in Family settings.",
     badge: "PIN only",
   },
 };
@@ -126,7 +128,7 @@ function WelcomePageInner() {
   const [pendingVerifyEmail, setPendingVerifyEmail] = useState<string | null>(null);
   const [resendNote, setResendNote] = useState<string | null>(null);
   const [infoModal, setInfoModal] = useState<InfoKey | null>(null);
-  const [authOpen, setAuthOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(authPref === "signin" && !fromKids);
   const appliedUrlAuth = useRef(false);
 
   const tabIndex = Math.max(
@@ -154,6 +156,7 @@ function WelcomePageInner() {
   }, [busy, mode]);
 
   function openAuth(next: AuthMode) {
+    setPin("");
     setMode(next);
     setError(null);
     setResendNote(null);
@@ -163,6 +166,7 @@ function WelcomePageInner() {
   function closeAuth() {
     if (busy) return;
     setAuthOpen(false);
+    setPin("");
     setError(null);
   }
 
@@ -319,7 +323,7 @@ function WelcomePageInner() {
           kidsAccessToken: data.kidsAccessToken ?? null,
           wishlistEnabled: data.wishlistEnabled === true,
         });
-        toast.success("Kids Station unlocked. Have fun!");
+        setPin("");
       }
       router.push(postAuthPath);
     } catch (err) {
@@ -443,15 +447,10 @@ function WelcomePageInner() {
   }
 
   return (
-    <div className="page-wash relative min-h-screen overflow-x-hidden">
-      <div
-        className="pattern-dots pointer-events-none absolute inset-x-0 top-0 h-[280px] opacity-60"
-        aria-hidden="true"
-      />
-
+    <div className="welcome relative min-h-screen">
       {/* Header */}
       <header className="landing-header animate-rise">
-        <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3 sm:px-8">
+        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3 sm:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
             <BrandLogo size={40} />
             <div className="min-w-0">
@@ -466,65 +465,14 @@ function WelcomePageInner() {
               </p>
             </div>
           </div>
-          <nav aria-label="Account" className="flex items-center justify-end gap-1.5 sm:gap-2">
-            <Link href="/about" className="chip-btn chip-btn--ghost">
-              About
-            </Link>
-            <button
-              type="button"
-              className="chip-btn chip-btn--ghost"
-              onClick={() => openAuth("join")}
-            >
-              Join
-            </button>
-            <button
-              type="button"
-              className="chip-btn chip-btn--ghost"
-              onClick={() => openAuth("kids")}
-            >
-              Kids PIN
-            </button>
-            <button
-              type="button"
-              className="chip-btn"
-              onClick={() => openAuth("signup")}
-            >
-              Create
-            </button>
-            <button
-              type="button"
-              className="chip-btn chip-btn--primary"
-              onClick={() => openAuth("signin")}
-            >
-              Sign in
-            </button>
+          <nav aria-label="Account" className="flex gap-1">
+            <a href="#try">Try a mission</a>
+            <button type="button" onClick={() => openAuth("signin")}>Sign in</button>
           </nav>
         </div>
       </header>
-
-        <main id="main-content" tabIndex={-1} className="relative mx-auto w-full max-w-4xl px-5 pb-16 pt-8 sm:px-8 sm:pt-12">
-        {/* Hero */}
-        <section className="animate-rise delay-1 text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center sm:hidden">
-            <BrandLogo size={64} />
-          </div>
-          <h1
-            className="motion-headline text-3xl font-bold tracking-tight sm:text-4xl md:text-5xl"
-            style={{ fontFamily: "ui-rounded, system-ui, sans-serif" }}
-          >
-            Family chores, made clear
-          </h1>
-          <p className="mx-auto mt-3 max-w-2xl text-base leading-relaxed text-ink-secondary sm:text-lg">
-            Turn everyday chores into missions kids actually want to finish —
-            with stars, rewards, and a calm Parent Center you can trust.
-          </p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <span className="trust-chip">No kid emails</span>
-            <span className="trust-chip">No bank account</span>
-            <span className="trust-chip">PIN login</span>
-            <span className="trust-chip">Free plan stays free</span>
-          </div>
-        </section>
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 sm:py-12">
+        <WelcomeAdventure open={openAuth} />
 
         {/* How it works */}
         <section className="animate-rise delay-2 mt-12" aria-labelledby="how-heading">
@@ -545,20 +493,19 @@ function WelcomePageInner() {
             {STEPS.map((step) => (
               <li key={step.n} className="step-card text-left">
                 <div className="mb-2 flex items-center gap-2">
-                  <span className="step-num" aria-hidden="true">
-                    {step.n}
-                  </span>
-                  {step.n !== "3" && (
-                    <span className="hidden text-ink-tertiary sm:inline" aria-hidden="true">
-                      →
-                    </span>
-                  )}
+                  <span className="step-num" aria-hidden="true">{step.n}</span>
+                  {step.n === "1" ? <IconUsers size={22}/> : step.n === "2" ? <IconTasks size={22}/> : <IconGift size={22}/>}
                 </div>
                 <p className="text-sm font-bold">{step.title}</p>
                 <p className="mt-1 text-xs leading-snug text-ink-secondary">{step.body}</p>
               </li>
             ))}
           </ol>
+        </section>
+
+        <section className="mt-10" aria-labelledby="family-plans">
+          <h2 id="family-plans" className="mb-4 text-xl font-bold">Choose a family plan</h2>
+          <WelcomePlans />
         </section>
 
         {/* Benefits */}
@@ -596,24 +543,10 @@ function WelcomePageInner() {
               Join with code
             </button>
           </div>
-          <p className="mt-3 text-xs text-ink-tertiary">
-            Full pages still available at{" "}
-            <Link href="/how-to" className="text-primary underline">
-              /how-to
-            </Link>
-            ,{" "}
-            <Link href="/pricing" className="text-primary underline">
-              /pricing
-            </Link>
-            ,{" "}
-            <Link href="/about" className="text-primary underline">
-              /about
-            </Link>
-            , and{" "}
-            <Link href="/blog/summer-missions" className="text-primary underline">
-              summer guide
-            </Link>
-            .
+          <p className="mt-3 flex flex-wrap gap-x-4 text-sm font-semibold underline">
+            <Link className="py-3" href="/how-to">Family guide</Link>
+            <Link className="py-3" href="/pricing">Compare plans</Link>
+            <Link className="py-3" href="/blog/summer-missions">Summer missions</Link>
           </p>
         </section>
 
@@ -674,8 +607,21 @@ function WelcomePageInner() {
               id={`auth-tab-${tab.key}`}
               aria-selected={mode === tab.key}
               aria-controls="auth-panel"
+              tabIndex={mode === tab.key ? 0 : -1}
+              onKeyDown={(event) => {
+                const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+                if (!keys.includes(event.key)) return;
+                event.preventDefault();
+                const count = AUTH_TABS.length;
+                const next = event.key === "Home" ? 0 : event.key === "End" ? count - 1 :
+                  (tabIndex + (event.key === "ArrowRight" ? 1 : -1) + count) % count;
+                const tabButton = document.getElementById("auth-tab-" + AUTH_TABS[next].key);
+                tabButton?.click();
+                tabButton?.focus();
+              }}
               className={`auth-segment__btn ${mode === tab.key ? "is-active" : ""}`}
               onClick={() => {
+                setPin("");
                 setMode(tab.key);
                 setError(null);
               }}
@@ -727,12 +673,13 @@ function WelcomePageInner() {
               <FormField label="Family PIN" error={error}>
                 <input
                   className="field-input"
+                  type="password"
                   inputMode="numeric"
                   placeholder="4–6 digits"
                   autoComplete="one-time-code"
                   aria-invalid={Boolean(error)}
                   value={pin}
-                  onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  onChange={(e) => { setPin(e.target.value.replace(/\D/g, "").slice(0, 6)); setError(null); }}
                 />
               </FormField>
             ) : (
@@ -765,7 +712,7 @@ function WelcomePageInner() {
               </p>
             )}
 
-            <button className="btn-primary" type="submit" disabled={busy}>
+            <button className="btn-primary" type="submit" disabled={busy || (mode === "kids" && pin.length < 4)}>
               {busy && <span className="btn-spinner mr-2" aria-hidden="true" />}
               {submitLabel}
             </button>
@@ -815,38 +762,7 @@ function WelcomePageInner() {
             </li>
           </ol>
         )}
-        {infoModal === "pricing" && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="rounded-xl border border-border bg-surface p-4">
-              <p className="font-bold text-ink">Free</p>
-              <p className="mt-1 text-2xl font-bold text-ink">
-                ₱0
-                <span className="text-sm font-medium text-ink-secondary"> forever</span>
-              </p>
-              <ul className="mt-3 space-y-1.5 text-xs">
-                <li>• 1 kid</li>
-                <li>• Up to 20 chores</li>
-                <li>• Kids Station (PIN login)</li>
-                <li>• Stars &amp; rewards</li>
-                <li>• No credit card required</li>
-              </ul>
-            </div>
-            <div className="rounded-xl border-2 border-primary bg-surface p-4">
-              <p className="font-bold text-primary">Premium</p>
-              <p className="mt-1 text-2xl font-bold text-ink">
-                {PREMIUM_PRICE.display.replace("/mo", "")}
-                <span className="text-sm font-medium text-ink-secondary"> /month</span>
-              </p>
-              <ul className="mt-3 space-y-1.5 text-xs">
-                <li>• Unlimited kids &amp; chores</li>
-                <li>• Co-parent join with family code</li>
-                <li>• Full history</li>
-                <li>• Allowance modes</li>
-                <li>• Week bonus celebrations</li>
-              </ul>
-            </div>
-          </div>
-        )}
+        {infoModal === "pricing" && <WelcomePlans />}
         {infoModal === "summer" && (
           <div className="space-y-3">
             <p>

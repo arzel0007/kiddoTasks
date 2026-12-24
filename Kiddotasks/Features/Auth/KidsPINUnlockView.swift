@@ -13,13 +13,14 @@ struct KidsPINUnlockView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: KiddoTasksDesignTokens.Spacing.large) {
-                    KiddoTasksLogoMark(size: 72)
+                    ArzHeadView(size: 86, interactive: false)
+                        .accessibilityHidden(true)
                         .padding(.top, 12)
                     VStack(spacing: 6) {
                         Text("Kids Station")
                             .font(KiddoTasksDesignTokens.Typography.displaySmall)
                             .foregroundStyle(KiddoTasksDesignTokens.Colors.text)
-                        Text("Enter your family PIN to play")
+                        Text("Enter your 4–6 digit family PIN")
                             .font(KiddoTasksDesignTokens.Typography.bodyLarge)
                             .foregroundStyle(KiddoTasksDesignTokens.Colors.textSecondary)
                     }
@@ -32,8 +33,19 @@ struct KidsPINUnlockView: View {
                         isSecure: true
                     )
                     .onChange(of: pin) { _, newValue in
-                        pin = String(newValue.prefix(6).filter(\.isNumber))
+                        errorText = nil
+                        pin = String(newValue.filter(\.isNumber).prefix(6))
                     }
+
+                    HStack(spacing: 10) {
+                        ForEach(0..<6, id: \.self) { digit in
+                            Circle()
+                                .fill(digit < pin.count ? KiddoTasksDesignTokens.Colors.primary : KiddoTasksDesignTokens.Colors.border)
+                                .frame(width: 12, height: 12)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(pin.count) digits entered")
 
                     if let errorText {
                         Text(errorText)
@@ -74,7 +86,7 @@ struct KidsPINUnlockView: View {
             if ok {
                 dismiss()
             } else {
-                errorText = "That PIN didn’t work. Try again."
+                errorText = "Check the family PIN and try again."
             }
         }
     }

@@ -1,0 +1,341 @@
+.welcome {
+  --wa-blue: var(--color-primary-deep);
+}
+.welcome button,
+.welcome a.chip-btn,
+.welcome .modal-close {
+  min-height: 44px;
+}
+.welcome .modal-close {
+  min-width: 44px;
+}
+.welcome .btn-primary {
+  background: var(--wa-blue);
+}
+.welcome .landing-header nav {
+  align-items: center;
+}
+.welcome .landing-header nav button {
+  border-radius: var(--radius-pill);
+  font-weight: 700;
+  padding: 0 16px;
+  background: var(--wa-blue);
+  color: white;
+}
+.welcome .landing-header a {
+  font-weight: 600;
+  font-size: 0.875rem;
+  padding: 12px;
+}
+.wa-hero {
+  display: grid;
+  gap: 24px;
+  align-items: center;
+}
+.wa-hero h1,
+.wa-demo h2 {
+  font-family: ui-rounded, system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.wa-hero h1 {
+  font-size: clamp(1.875rem, 8vw, 3.75rem);
+}
+.wa-hero h1 span,
+.wa-label,
+.wa-links button,
+.wa-note button {
+  color: color-mix(in srgb, var(--color-primary) 55%, var(--color-text));
+}
+.wa-break {
+  display: none;
+}
+.wa-hero section > p,
+.wa-body > p {
+  line-height: 1.5;
+  margin-top: 12px;
+  color: color-mix(in srgb, var(--color-text-secondary) 72%, var(--color-text));
+}
+.wa-entries,
+.wa-options,
+.wa-action {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+.wa-entries button,
+.wa-options button,
+.wa-action strong {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  background: var(--color-surface-card);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-control);
+}
+.wa-entries button:first-child {
+  background: var(--wa-blue);
+  color: white;
+  border-color: transparent;
+}
+.wa-entries svg,
+.wa-action svg {
+  flex-shrink: 0;
+}
+.wa-entries b {
+  display: block;
+  font-size: 1.1rem;
+}
+.wa-entries small {
+  font-size: 0.875rem;
+}
+.wa-entries button > span:last-child,
+.wa-options button > span:last-child {
+  margin-left: auto;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.wa-links,
+.wa-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 8px;
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+.wa-links button,
+.wa-note button {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.wa-demo {
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-control-raised);
+  scroll-margin-top: 90px;
+}
+.wa-valley {
+  position: relative;
+  height: clamp(110px, 32vw, 158px);
+  background: var(--color-primary-light);
+}
+.wa-valley svg {
+  width: 100%;
+  height: 100%;
+}
+.wa-valley img {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  height: 92%;
+  width: auto;
+  transform: translateX(-50%);
+  object-fit: contain;
+}
+.wa-body {
+  padding: clamp(16px, 3vw, 26px);
+}
+.wa-body h2 {
+  font-size: 1.65rem;
+  margin-top: 12px;
+}
+.wa-body h2:focus {
+  outline: none;
+}
+.wa-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-weight: 800;
+}
+.wa-stars,
+.wa-options button span:first-child {
+  background: var(--color-reward-light);
+  padding: 5px 12px;
+  border-radius: 99px;
+  font-weight: 800;
+  font-size: 0.875rem;
+}
+.wa-options button {
+  font-weight: 650;
+  padding: 9px 13px;
+  box-shadow: none;
+}
+.wa-options button span:first-child {
+  padding: 4px 10px;
+  background: var(--color-primary-light);
+}
+.wa-options button:hover,
+.wa-entries button:hover {
+  border-color: var(--color-primary-muted);
+  box-shadow: var(--shadow-control-raised);
+}
+.wa-action strong {
+  background: var(--color-reward-light);
+  box-shadow: none;
+}
+.wa-action .btn-primary {
+  min-height: 50px;
+  gap: 8px;
+}
+.wa-note {
+  margin-top: 12px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.wa-plans {
+  display: grid;
+  gap: 12px;
+}
+.wa-plans section {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-card);
+  padding: 20px;
+  border-radius: 18px;
+}
+.wa-plans section + section {
+  background: var(--color-primary-light);
+  border-color: var(--color-primary-muted);
+}
+.wa-plans h3 {
+  font-weight: bold;
+}
+.wa-plans strong {
+  display: block;
+  font-size: 1.5rem;
+  margin: 4px 0 12px;
+}
+.wa-plans p {
+  font-size: 0.9375rem;
+  margin-top: 6px;
+}
+.welcome .auth-segment__btn {
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.welcome .field-input {
+  min-height: 48px;
+  font-size: 1rem;
+}
+.welcome .field-input[inputmode="numeric"] {
+  text-align: center;
+  font-size: 1.375rem;
+  letter-spacing: 0.22em;
+}
+.welcome .field-input[inputmode="numeric"]::placeholder {
+  letter-spacing: normal;
+  font-size: 1rem;
+}
+.welcome :is(button, a):focus-visible {
+  outline: 3px solid var(--color-primary);
+  outline-offset: 3px;
+}
+@media (max-width: 419px) {
+  .welcome .landing-header a {
+    padding: 12px 6px;
+    font-size: 0.8125rem;
+  }
+  .welcome .landing-header nav button {
+    display: none;
+  }
+  .wa-links button {
+    font-size: 0.8125rem;
+  }
+  .welcome .auth-segment__btn {
+    font-size: 0.75rem;
+  }
+}
+@media (min-width: 560px) {
+  .wa-plans {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (min-width: 768px) {
+  .wa-hero {
+    grid-template-columns: 1.08fr 1fr;
+    gap: 5%;
+  }
+  .wa-hero h1 {
+    font-size: clamp(2.5rem, 5vw, 3.7rem);
+  }
+  .wa-break {
+    display: block;
+  }
+  .wa-demo {
+    min-height: 546px;
+  }
+  .wa-hero section > p {
+    font-size: 1.125rem;
+  }
+  .wa-entries {
+    margin-top: 25px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wa-valley img {
+    animation: wa-arrive 0.45s ease-out;
+  }
+  .wa-stars {
+    animation: wa-earn 0.5s ease-out;
+  }
+  @keyframes wa-arrive {
+    from {
+      transform: translate(-50%, 12px) rotate(-6deg);
+      opacity: 0.4;
+    }
+  }
+  @keyframes wa-earn {
+    50% {
+      transform: scale(1.13) rotate(4deg);
+    }
+  }
+}
+
+.welcome .landing-header {
+  background: var(--color-page);
+}
+.welcome .landing-header nav button,
+.welcome .wa-entries button:first-child,
+.welcome .btn-primary {
+  background: color-mix(in srgb, var(--wa-blue) 92%, black);
+}
+.welcome .text-ink-tertiary,
+.welcome .wa-plans {
+  color: color-mix(in srgb, var(--color-text-secondary) 55%, var(--color-text));
+}
+.welcome .step-card p,
+.welcome .feature-row p {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.welcome .step-card p:first-of-type {
+  font-size: 1rem;
+}
+.wa-demo .wa-body {
+  min-height: 390px;
+}
+.wa-action {
+  margin-bottom: 12px;
+}
+.wa-body h2:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+@media (max-width: 419px) {
+  .welcome .landing-header > div {
+    padding-inline: 14px;
+    gap: 4px;
+  }
+  .wa-demo .wa-body {
+    min-height: 372px;
+  }
+}

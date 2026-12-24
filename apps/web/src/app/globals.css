@@ -1588,3 +1588,9 @@ body {
   .mission-row { flex-wrap: wrap; }
   .mission-row .chip-btn { width: 100%; justify-content: center; }
 }
+
+[aria-label="Unlock"].auth-segment { grid-template-columns:repeat(2,minmax(0,1fr)); }
+[aria-label="Unlock"] .auth-segment__btn { min-height:48px; }
+[aria-label="Unlock"] .is-active { background:var(--color-surface-card); color:var(--color-text); }
+#kids-station-pin { min-height:52px; text-align:center; font-size:1.375rem; letter-spacing:.22em; }
+#kids-station-pin::placeholder { letter-spacing:normal; font-size:1rem; }
